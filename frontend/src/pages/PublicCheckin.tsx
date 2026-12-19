@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { GoogleVerification } from '../components/auth/GoogleVerification';
 import { useSearchParams } from 'react-router-dom';
 import Webcam from 'react-webcam';
 import confetti from 'canvas-confetti';
@@ -20,7 +21,7 @@ import {
   QrCode, MapPin, ScanFace, Eye, CheckCircle2, AlertTriangle,
   Sparkles, Fingerprint, RefreshCw, ArrowRight, User,
   Search, BarChart3, GraduationCap, Calendar, Clock, BookOpen,
-  AlertCircle, Sun, Moon, Check, UserCheck, Camera, Mail, KeyRound
+  AlertCircle, Sun, Moon, Check, UserCheck, Camera
 } from 'lucide-react';
 
 /**
@@ -61,7 +62,7 @@ export const PublicCheckin: React.FC = () => {
   const [hallTicketError, setHallTicketError] = useState<string>('');
 
   // First-Time Enrollment state
-  const [enrollStep, setEnrollStep] = useState<'otp' | 'face' | 'fingerprint' | 'done'>('otp');
+  const [enrollStep, setEnrollStep] = useState<'google' | 'face' | 'fingerprint' | 'done'>('google');
   const [enrolledFaceDescriptor, setEnrolledFaceDescriptor] = useState<number[] | null>(null);
   const [enrolledBioCredentialId, setEnrolledBioCredentialId] = useState<string | null>(null);
   const [isCapturingFace, setIsCapturingFace] = useState<boolean>(false);
@@ -71,15 +72,9 @@ export const PublicCheckin: React.FC = () => {
   });
   const enrollmentStartedRef = useRef<boolean>(false);
 
-  // OTP-Gated Enrollment Security State
-  const [enrollmentToken, setEnrollmentToken] = useState<string | null>(null);
-  const [enrollOtp, setEnrollOtp] = useState<string>('');
-  const [isSendingOtp, setIsSendingOtp] = useState<boolean>(false);
-  const [isVerifyingOtp, setIsVerifyingOtp] = useState<boolean>(false);
-  const [otpSent, setOtpSent] = useState<boolean>(false);
-  const [otpMessage, setOtpMessage] = useState<string>('');
-  const [otpMaskedEmail, setOtpMaskedEmail] = useState<string>('');
-  const [otpError, setOtpError] = useState<string>('');
+  const [enrollmentToken, setEnrollmentToken] = useState('');
+  const [googleError, setGoogleError] = useState('');
+  const [verifyingGoogle, setVerifyingGoogle] = useState(false);
 
   // Geolocation
   const [currentCoords, setCurrentCoords] = useState<{ lat: number; lng: number } | null>(null);
@@ -135,8 +130,6 @@ export const PublicCheckin: React.FC = () => {
 
   // Attendance Checker State
   const [checkHallTicket, setCheckHallTicket] = useState<string>('');
-  const [reportOtpSent, setReportOtpSent] = useState(false);
-  const [reportOtp, setReportOtp] = useState('');
   const [checkError, setCheckError] = useState<string>('');
   const [isLoadingReport, setIsLoadingReport] = useState<boolean>(false);
   const [studentReport, setStudentReport] = useState<any>(null);
@@ -232,16 +225,14 @@ export const PublicCheckin: React.FC = () => {
         setStep('location_check');
         verifyLocation();
       } else {
-        // Fresh registration: clean any stale flags and require OTP email verification first
+        // Fresh registration: clean any stale flags and require Google verification first
         localStorage.removeItem(`enrolled_${formatted}`);
         setEnrolledFaceDescriptor(null);
         setEnrollmentToken(null);
-        setEnrollOtp('');
-        setOtpSent(false);
-        setOtpError('');
+        setGoogleError('');
         if (data.profile?.name) setStudentName(data.profile.name);
         enrollmentStartedRef.current = false;
-        setEnrollStep('otp');
+        setEnrollStep('google');
         setStep('first_time_enrollment');
       }
     } catch (err) {
@@ -249,59 +240,29 @@ export const PublicCheckin: React.FC = () => {
     }
   };
 
-  // OTP Verification Handlers
-  const handleRequestEnrollmentOtp = async () => {
-    setIsSendingOtp(true);
-    setOtpError('');
-    try {
-      const resp = await fetch('/api/auth/student/enrollment/request-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ hall_ticket_no: hallTicket })
-      });
-      const data = await safeJson(resp);
-      if (resp.ok && data.success) {
-        setOtpSent(true);
-        setOtpMessage(data.message || 'Verification code sent to your email.');
-        setOtpMaskedEmail(data.email_masked || 'your registered institutional email');
-      } else {
-        setOtpError(data.detail || data.message || 'Could not dispatch verification code. Please contact administration.');
-      }
-    } catch (err: any) {
-      setOtpError(err.message || 'Network error while requesting verification code.');
-    } finally {
-      setIsSendingOtp(false);
-    }
+  const verifyStudentGoogle = async (credential: string, ticket: string, purpose: 'enrollment' | 'report') => {
+    const response = await fetch('/api/auth/student/verify-google', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hall_ticket_no: ticket, credential, purpose }),
+    });
+    const data = await safeJson(response);
+    if (!response.ok) throw new Error(data.detail || 'Google verification failed.');
+    return data;
   };
 
-  const handleVerifyEnrollmentOtp = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    if (!enrollOtp || enrollOtp.trim().length !== 6) {
-      setOtpError('Please enter the 6-digit verification code.');
-      return;
-    }
-    setIsVerifyingOtp(true);
-    setOtpError('');
+  const handleEnrollmentGoogle = async (credential: string) => {
+    setVerifyingGoogle(true);
+    setGoogleError('');
     try {
-      const resp = await fetch('/api/auth/student/enrollment/verify-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          hall_ticket_no: hallTicket,
-          otp: enrollOtp.trim()
-        })
-      });
-      const data = await safeJson(resp);
-      if (resp.ok && data.success && data.enrollment_token) {
-        setEnrollmentToken(data.enrollment_token);
-        setEnrollStep('face');
-      } else {
-        setOtpError(data.detail || data.message || 'Invalid or expired verification code.');
-      }
-    } catch (err: any) {
-      setOtpError(err.message || 'Network error while verifying code.');
+      const data = await verifyStudentGoogle(credential, hallTicket, 'enrollment');
+      if (!data.enrollment_token) throw new Error('Enrollment authorization was unavailable.');
+      setEnrollmentToken(data.enrollment_token);
+      setEnrollStep('face');
+    } catch (error) {
+      setGoogleError(error instanceof Error ? error.message : 'Google verification failed.');
     } finally {
-      setIsVerifyingOtp(false);
+      setVerifyingGoogle(false);
     }
   };
 
@@ -754,8 +715,7 @@ export const PublicCheckin: React.FC = () => {
   };
 
   // 10. Self-Service Attendance Lookup Handler
-  const handleCheckAttendance = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleCheckAttendance = async (credential: string) => {
     const formatted = checkHallTicket.trim().toUpperCase();
 
     if (!formatted) {
@@ -768,21 +728,7 @@ export const PublicCheckin: React.FC = () => {
     setStudentReport(null);
 
     try {
-      if (!reportOtpSent) {
-        const sent = await fetch('/api/auth/student/enrollment/request-otp', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ hall_ticket_no: formatted })
-        });
-        if (!sent.ok) throw new Error((await safeJson(sent)).detail || 'Could not send verification code.');
-        setReportOtpSent(true);
-        return;
-      }
-      const verified = await fetch('/api/auth/student/enrollment/verify-otp', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ hall_ticket_no: formatted, otp: reportOtp })
-      });
-      const verification = await safeJson(verified);
-      if (!verified.ok) throw new Error(verification.detail || 'Invalid verification code.');
+      const verification = await verifyStudentGoogle(credential, formatted, 'report');
       const resp = await fetch(`/api/student/records/${formatted}`, {
         headers: { 'X-Student-Report-Token': verification.report_token }
       });
@@ -955,97 +901,12 @@ export const PublicCheckin: React.FC = () => {
                   </p>
                 </div>
 
-                {/* Sub-step 0: OTP Email Identity Verification */}
-                {enrollStep === 'otp' && (
-                  <div className="space-y-4 text-left">
-                    <div className="p-4 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/80 dark:border-indigo-800/50 space-y-2">
-                      <div className="flex items-center gap-2 text-xs font-bold text-indigo-900 dark:text-indigo-200 font-heading">
-                        <KeyRound className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                        <span>Institutional Verification Required</span>
-                      </div>
-                      <p className="text-xs text-indigo-700 dark:text-indigo-300 leading-relaxed">
-                        To protect your identity and prevent unauthorized enrollment, a 6-digit verification code will be sent to your institutional email.
-                      </p>
-                    </div>
-
-                    {!otpSent ? (
-                      <div className="space-y-3 pt-2">
-                        <button
-                          type="button"
-                          onClick={handleRequestEnrollmentOtp}
-                          disabled={isSendingOtp}
-                          className="w-full bg-slate-900 dark:bg-white hover:bg-slate-800 dark:hover:bg-slate-100 text-white dark:text-slate-900 font-bold py-3.5 px-4 rounded-xl text-xs uppercase tracking-wider transition-all shadow-sm flex items-center justify-center gap-2 font-heading disabled:opacity-50"
-                        >
-                          {isSendingOtp ? (
-                            <>
-                              <RefreshCw className="w-4 h-4 animate-spin" />
-                              <span>Sending Verification Code...</span>
-                            </>
-                          ) : (
-                            <>
-                              <Mail className="w-4 h-4 text-indigo-500" />
-                              <span>Send Verification Code to Institutional Email</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    ) : (
-                      <form onSubmit={handleVerifyEnrollmentOtp} className="space-y-4 pt-1">
-                        <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-800 dark:text-emerald-300">
-                          {otpMessage || `Code dispatched to ${otpMaskedEmail}`}
-                        </div>
-
-                        <div>
-                          <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 font-heading">
-                            Enter 6-Digit Verification Code
-                          </label>
-                          <input
-                            type="text"
-                            maxLength={6}
-                            value={enrollOtp}
-                            onChange={(e) => setEnrollOtp(e.target.value.replace(/\D/g, ''))}
-                            placeholder="123456"
-                            className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-mono text-center tracking-widest text-lg font-bold focus:ring-2 focus:ring-indigo-500 outline-none"
-                            autoFocus
-                          />
-                        </div>
-
-                        <div className="flex gap-2.5">
-                          <button
-                            type="button"
-                            onClick={handleRequestEnrollmentOtp}
-                            disabled={isSendingOtp}
-                            className="w-1/3 py-3 px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold font-heading hover:bg-slate-50 dark:hover:bg-slate-800 transition disabled:opacity-50"
-                          >
-                            Resend
-                          </button>
-                          <button
-                            type="submit"
-                            disabled={isVerifyingOtp || enrollOtp.trim().length !== 6}
-                            className="w-2/3 bg-slate-900 dark:bg-white hover:bg-slate-800 dark:hover:bg-slate-100 text-white dark:text-slate-900 font-bold py-3 px-4 rounded-xl text-xs uppercase tracking-wider transition font-heading flex items-center justify-center gap-2 disabled:opacity-50"
-                          >
-                            {isVerifyingOtp ? (
-                              <>
-                                <RefreshCw className="w-4 h-4 animate-spin" />
-                                <span>Verifying...</span>
-                              </>
-                            ) : (
-                              <>
-                                <span>Verify & Proceed to Face Scan</span>
-                                <ArrowRight className="w-4 h-4" />
-                              </>
-                            )}
-                          </button>
-                        </div>
-                      </form>
-                    )}
-
-                    {otpError && (
-                      <div className="flex items-start gap-2 px-3.5 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300">
-                        <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
-                        <span>{otpError}</span>
-                      </div>
-                    )}
+                {enrollStep === 'google' && (
+                  <div className="space-y-3">
+                    <p>Continue with the Gmail account registered for your hall ticket.</p>
+                    {verifyingGoogle ? <p role="status">Verifying Google account…</p>
+                      : <GoogleVerification onCredential={handleEnrollmentGoogle} />}
+                    {googleError && <p role="alert" className="text-rose-600">{googleError}</p>}
                   </div>
                 )}
 
@@ -1780,7 +1641,7 @@ export const PublicCheckin: React.FC = () => {
         {/* ════════ MODE 2: SELF-SERVICE ATTENDANCE CHECKER ════════ */}
         {mode === 'check_attendance' && (
           <div className="space-y-6">
-            <form onSubmit={handleCheckAttendance} className="space-y-4">
+            <div className="space-y-4">
               <div className="text-left space-y-2">
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider font-heading">
                   Enter Roll Number / Hall Ticket
@@ -1792,22 +1653,16 @@ export const PublicCheckin: React.FC = () => {
                     value={checkHallTicket}
                     onChange={(e) => {
                       setCheckHallTicket(e.target.value.toUpperCase());
-                      setReportOtpSent(false);
-                      setReportOtp('');
                       setStudentReport(null);
                       setCheckError('');
                     }}
                     placeholder="e.g. 24M61A6601"
                     maxLength={12}
+                    disabled={isLoadingReport}
                     className="w-full pl-11 pr-4 py-3.5 bg-slate-50 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white font-mono text-base font-bold placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-900 dark:focus:ring-white transition-all tracking-wider uppercase"
                     autoFocus
                   />
                 </div>
-                {reportOtpSent && (
-                  <label className="block text-sm">Enter the code sent to your registered email
-                    <input aria-label="Attendance verification code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={reportOtp} onChange={e => setReportOtp(e.target.value)} className="block w-full p-3 border rounded-lg bg-transparent" />
-                  </label>
-                )}
                 {checkError && (
                   <p className="text-xs text-rose-600 dark:text-rose-400 font-semibold flex items-center gap-1 mt-1">
                     <AlertCircle className="w-3.5 h-3.5" />
@@ -1816,15 +1671,10 @@ export const PublicCheckin: React.FC = () => {
                 )}
               </div>
 
-              <button
-                type="submit"
-                disabled={isLoadingReport}
-                className="w-full bg-slate-900 dark:bg-white hover:bg-slate-800 dark:hover:bg-slate-100 text-white dark:text-slate-900 font-extrabold py-3.5 px-6 rounded-xl text-xs uppercase tracking-wider shadow-sm transition-all flex items-center justify-center gap-2 font-heading"
-              >
-                {isLoadingReport ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
-                <span>{reportOtpSent ? 'Verify & View Attendance' : 'Send Email Verification Code'}</span>
-              </button>
-            </form>
+              {isLoadingReport ? <p role="status">Loading attendance…</p>
+                : /^[2][0-9A-Z]{8,9}$/.test(checkHallTicket.trim()) &&
+                  <GoogleVerification onCredential={handleCheckAttendance} />}
+            </div>
 
             {/* Attendance Report Card */}
             {studentReport && (

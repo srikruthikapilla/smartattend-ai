@@ -168,8 +168,6 @@ BREVO_SMTP_USE_SSL = (
     or os.getenv("SMTP_SECURE", "").lower() in ("true", "1", "yes", "ssl")
     or BREVO_SMTP_PORT == 465
 )
-if IS_PRODUCTION and (not BREVO_SMTP_LOGIN or not BREVO_SMTP_KEY or not BREVO_FROM_EMAIL):
-    raise RuntimeError("CRITICAL SECURITY ERROR: SMTP credentials and BREVO_FROM_EMAIL are required in production.")
 
 # ---------------------------------------------------------------------------
 # Security Secrets — MUST be overridden in production

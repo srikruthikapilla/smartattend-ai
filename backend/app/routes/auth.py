@@ -2,23 +2,24 @@
 Smart Attend — Authentication & User Management Routes
 ========================================================
 Dedicated authentication for Faculty and Administrators using native bcrypt.
-Password reset OTPs generated with Redis TTL expiration and dispatched via Brevo SMTP.
+Password recovery and student identity verification use Google Sign-In.
 Student accounts are passwordless roster records.
 """
 
 import os
 import secrets
+import hashlib
 import string
 import time
 import uuid
 import logging
 import re
 import json
-from typing import Optional, Dict, List, Any
+from typing import Literal, Optional, Dict, List, Any
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, HTTPException, status, Depends, Request, Response
-from pydantic import BaseModel, EmailStr
+from pydantic import Field, BaseModel, EmailStr
 from sqlalchemy.orm import Session
 from sqlalchemy import or_, func
 import jwt as pyjwt
@@ -28,8 +29,7 @@ from app.database import get_db
 from app.dependencies.auth import get_current_user, get_optional_current_user, require_role
 from app.models.db_models import Admin, Faculty, Student, AttendanceRecord, AuditLog
 from app.utils.security import hash_password, verify_password, credential_version
-from app.utils.redis_client import set_otp, consume_otp
-from app.utils.email_service import send_otp_email
+from app.utils.redis_client import claim_once
 
 logger = logging.getLogger(__name__)
 
@@ -131,13 +131,11 @@ class LoginRequest(BaseModel):
     password: Optional[str] = None
     role: Optional[str] = None
 
-class RequestResetRequest(BaseModel):
+class GoogleResetRequest(BaseModel):
     email: str
-
-class VerifyAndResetRequest(BaseModel):
-    email: str
-    otp: str
+    credential: str = Field(min_length=1, max_length=8192)
     new_password: str
+
 
 class AdminDirectResetRequest(BaseModel):
     email: str
@@ -210,12 +208,10 @@ class BulkFacultyItem(BaseModel):
 class BulkFacultyRequest(BaseModel):
     faculty: List[BulkFacultyItem]
 
-class StudentEnrollmentOTPRequest(BaseModel):
+class GoogleStudentRequest(BaseModel):
     hall_ticket_no: str
-
-class VerifyEnrollmentOTPRequest(BaseModel):
-    hall_ticket_no: str
-    otp: str
+    credential: str = Field(min_length=1, max_length=8192)
+    purpose: Literal["enrollment", "report"]
 
 
 # ── Endpoints ───────────────────────────────────────────────────────────────
@@ -873,63 +869,57 @@ def bulk_upsert_faculty(
 
 # ── Password Reset Flow (Faculty & Admin Only, with Redis TTL & Brevo SMTP) ──
 
-@router.post("/request-reset")
-@_rate_limit("5/minute", key_func=_get_email_rate_limit_key)
-def request_password_reset(request: Request, response: Response, payload: RequestResetRequest, db: Session = Depends(get_db)):
-    """
-    Initiate password reset for Faculty or Admin:
-    1. Look up user in Admins or Faculty.
-    2. Reject student requests (students don't use passwords).
-    3. Generate 6-digit OTP and store in Redis with 10-minute TTL.
-    4. Dispatch email via Brevo SMTP.
-    """
-    clean_email = payload.email.strip().lower()
+_google_keys = pyjwt.PyJWKClient("https://www.googleapis.com/oauth2/v3/certs", timeout=5)
 
-    # Look up in Admin or Faculty
-    user = (
-        db.query(Admin).filter(func.lower(Admin.email) == clean_email).first() or
-        db.query(Faculty).filter(func.lower(Faculty.email) == clean_email).first()
-    )
 
-    if not user:
-        # Return generic message to prevent email enumeration (for unknown emails and student accounts)
-        return {
-            "success": True,
-            "message": "If an administrator or faculty account exists with this email, a verification code has been dispatched.",
-            "email": clean_email,
-            "expires_in_seconds": 600
-        }
+@router.get("/google-config")
+def google_config():
+    return {"client_id": os.getenv("GOOGLE_CLIENT_ID", "").strip()}
 
-    # Generate 6-digit OTP
-    otp_code = f"{secrets.randbelow(900000) + 100000}"
 
-    # Store in Redis with 10-minute (600s) TTL
-    if not set_otp(clean_email, otp_code, ttl_seconds=600):
-        raise HTTPException(status_code=503, detail="Verification service is temporarily unavailable. Please try again later.")
+def verify_google_identity(credential: str, expected_email: str) -> dict:
+    client_id = google_config()["client_id"]
+    if not client_id:
+        raise HTTPException(503, "Google verification is not configured.")
+    try:
+        key = _google_keys.get_signing_key_from_jwt(credential)
+        claims = pyjwt.decode(
+            credential, key.key, algorithms=["RS256"], audience=client_id,
+            issuer=["accounts.google.com", "https://accounts.google.com"],
+            options={"require": ["exp", "iat", "sub", "email", "email_verified"]},
+        )
+    except pyjwt.PyJWKClientConnectionError:
+        raise HTTPException(503, "Google verification is temporarily unavailable.") from None
+    except pyjwt.PyJWTError:
+        raise HTTPException(401, "Google verification failed. Try signing in again.") from None
 
-    # Send email via Brevo SMTP
-    if not send_otp_email(clean_email, user.name, otp_code, purpose="reset"):
-        raise HTTPException(status_code=503, detail="Unable to dispatch verification code. Please try again later.")
+    email = claims["email"]
+    if (not isinstance(email, str) or claims["email_verified"] is not True
+            or not email.lower().endswith("@gmail.com")
+            or email.lower() != expected_email.strip().lower()):
+        raise HTTPException(403, "Choose the Gmail account registered with SmartAttend.")
+    return claims
 
-    return {
-        "success": True,
-        "message": "Password reset verification code generated and dispatched via Brevo SMTP.",
-        "email": clean_email,
-        "expires_in_seconds": 600
-    }
+
+def consume_google_credential(credential: str, claims: dict) -> None:
+    signed_content = credential.rsplit(".", 1)[0]
+    digest = hashlib.sha256(signed_content.encode()).hexdigest()
+    claimed = claim_once(f"google-identity:{digest}", ttl_seconds=max(1, int(claims["exp"]) - int(time.time())))
+    if claimed is None:
+        raise HTTPException(503, "Google verification is temporarily unavailable.")
+    if not claimed:
+        raise HTTPException(401, "This Google verification was already used. Sign in again.")
 
 
 @router.post("/reset-password")
 @_rate_limit("10/minute", key_func=_get_email_rate_limit_key)
-def reset_password(request: Request, response: Response, payload: VerifyAndResetRequest, db: Session = Depends(get_db)):
-    """
-    Verify 6-digit OTP against Redis and update password in Admins or Faculty table.
-    """
+def reset_password(request: Request, response: Response, payload: GoogleResetRequest, db: Session = Depends(get_db)):
+    claims = verify_google_identity(payload.credential, payload.email)
     clean_email = payload.email.strip().lower()
-    if len(payload.new_password) < 8:
+    if len(payload.new_password) < 8 or len(payload.new_password.encode()) > 72:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Password must be at least 8 characters long."
+            detail="Password must have at least 8 characters and at most 72 bytes."
         )
 
     user = (
@@ -940,8 +930,7 @@ def reset_password(request: Request, response: Response, payload: VerifyAndReset
     if not user:
         raise HTTPException(status_code=404, detail="Account not found.")
 
-    if not consume_otp(clean_email, str(payload.otp).strip()):
-        raise HTTPException(status_code=400, detail="Invalid or expired verification code.")
+    consume_google_credential(payload.credential, claims)
 
     user.password_hash = hash_password(payload.new_password)
     user.updated_at = datetime.now(timezone.utc)
@@ -986,118 +975,29 @@ def admin_direct_reset(
     }
 
 
-# ── Student Enrollment OTP Verification ──
-
-@router.post("/student/enrollment/request-otp")
-@_rate_limit("5/minute", key_func=_get_hall_ticket_rate_limit_key)
-def request_student_enrollment_otp(
-    request: Request,
-    response: Response,
-    payload: StudentEnrollmentOTPRequest,
-    db: Session = Depends(get_db)
-):
-    """
-    Request OTP for first-time student face enrollment.
-    1. Verify student exists in database (admin-imported record).
-    2. Check if student has email address.
-    3. Generate 6-digit OTP and store in Redis with 10-minute TTL.
-    4. Dispatch email via Brevo SMTP.
-    """
-    clean_ht = payload.hall_ticket_no.strip().upper()
-    
-    if not re.match(r"^2[0-9A-Z]{8,9}$", clean_ht):
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid Hall Ticket format. Must be 9 or 10 alphanumeric characters starting with '2'."
-        )
-
-    # Look up student in database
-    student = db.query(Student).filter(
-        func.upper(Student.hall_ticket_no) == clean_ht
-    ).first()
-
-    if not student:
-        # Return generic message to prevent hall ticket enumeration
-        return {
-            "success": True,
-            "message": "If a student record exists with this Hall Ticket, a verification code has been dispatched to their institutional email.",
-            "hall_ticket_no": clean_ht,
-            "expires_in_seconds": 600
-        }
-
-    if not student.email:
-        raise HTTPException(
-            status_code=400,
-            detail="Student record has no email address. Please contact administration to update your email before enrolling."
-        )
-
-    # Generate 6-digit OTP
-    otp_code = f"{secrets.randbelow(900000) + 100000}"
-
-    # Store in Redis with 10-minute (600s) TTL using hall ticket as key
-    otp_key = f"enrollment_otp:{clean_ht}"
-    if not set_otp(otp_key, otp_code, ttl_seconds=600):
-        raise HTTPException(status_code=503, detail="Verification service is temporarily unavailable. Please try again later.")
-
-    # Send email via Brevo SMTP
-    if not send_otp_email(student.email, student.name, otp_code, purpose="enrollment"):
-        raise HTTPException(status_code=503, detail="Unable to dispatch verification code. Please try again later.")
-
-    logger.info(f"[Enrollment OTP] Sent enrollment OTP for {clean_ht} to {student.email}")
-
-    return {
-        "success": True,
-        "message": "Enrollment verification code dispatched to your institutional email.",
-        "email_masked": student.email[:3] + "***" + student.email.split("@")[1],
-        "expires_in_seconds": 600
-    }
-
-
-@router.post("/student/enrollment/verify-otp")
+@router.post("/student/verify-google")
 @_rate_limit("10/minute", key_func=_get_hall_ticket_rate_limit_key)
-def verify_student_enrollment_otp(
+def verify_student_google(
     request: Request,
     response: Response,
-    payload: VerifyEnrollmentOTPRequest,
-    db: Session = Depends(get_db)
+    payload: GoogleStudentRequest,
+    db: Session = Depends(get_db),
 ):
-    """
-    Verify OTP for student enrollment.
-    Returns a temporary enrollment token that can be used for face enrollment.
-    """
-    clean_ht = payload.hall_ticket_no.strip().upper()
-    otp_key = f"enrollment_otp:{clean_ht}"
-    # Verify student exists
-    student = db.query(Student).filter(
-        func.upper(Student.hall_ticket_no) == clean_ht
-    ).first()
+    hall_ticket = payload.hall_ticket_no.strip().upper()
+    if not re.fullmatch(r"2[0-9A-Z]{8,9}", hall_ticket):
+        raise HTTPException(400, "Enter a valid hall ticket.")
+    student = db.query(Student).filter(func.upper(Student.hall_ticket_no) == hall_ticket).first()
+    if not student or not student.email or student.status != "approved":
+        raise HTTPException(403, "Verification requires an approved student record with a registered Gmail address.")
+    claims = verify_google_identity(payload.credential, student.email)
+    consume_google_credential(payload.credential, claims)
 
-    if not student:
-        raise HTTPException(
-            status_code=404,
-            detail="Student record not found."
-        )
-
-    if not consume_otp(otp_key, str(payload.otp).strip()):
-        raise HTTPException(status_code=400, detail="Invalid or expired verification code.")
-
-    # Delete OTP from Redis after successful verification
-
-    # Generate temporary enrollment token (valid for 30 minutes)
-    enrollment_token_payload = {
-        "ht": clean_ht,
-        "email": student.email,
-        "type": "enrollment",
-        "exp": int(time.time()) + 1800  # 30 minutes
-    }
-    enrollment_token = pyjwt.encode(enrollment_token_payload, JWT_SECRET, algorithm="HS256")
-
-    logger.info(f"[Enrollment OTP] Verified OTP for {clean_ht}, issued enrollment token")
-
-    return {
-        "success": True,
-        "message": "Verification successful. You may now proceed with face enrollment.",
-        "enrollment_token": enrollment_token,
-        "report_token": pyjwt.encode({"ht": clean_ht, "type": "attendance_report", "exp": int(time.time()) + 600}, JWT_SECRET, algorithm="HS256"),
-        "expires_in_seconds": 1800
-    }
+    if payload.purpose == "report":
+        return {"report_token": pyjwt.encode(
+            {"ht": hall_ticket, "type": "attendance_report", "exp": int(time.time()) + 600},
+            JWT_SECRET, algorithm="HS256",
+        )}
+    return {"enrollment_token": pyjwt.encode(
+        {"ht": hall_ticket, "email": student.email, "type": "enrollment", "exp": int(time.time()) + 1800},
+        JWT_SECRET, algorithm="HS256",
+    )}

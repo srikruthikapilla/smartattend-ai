@@ -36,16 +36,6 @@ interface AuthContextType {
 
   logout(): void;
 
-  requestPasswordReset(
-    email: string
-  ): Promise<{ success: boolean; message: string }>;
-
-  resetPasswordWithCode(
-    email: string,
-    otp: string,
-    newPassword: string
-  ): Promise<{ success: boolean; message: string }>;
-
   registerAdmin(
     data: Omit<
       UserProfile,
@@ -338,56 +328,6 @@ export const AuthProvider: React.FC<{
     localStorage.removeItem('sbit_user');
     setCurrentUser(null);
     setUsers([]);
-  };
-
-  const requestPasswordReset = async (
-    email: string
-  ): Promise<{ success: boolean; message: string }> => {
-    const cleanEmail = email.trim().toLowerCase();
-    const response = await fetch('/api/auth/request-reset', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({ email: cleanEmail })
-    });
-
-    const data = await response.json().catch(() => ({}));
-    if (response.ok) {
-      return {
-        success: true,
-        message: data.message || "Verification code sent to your email."
-      };
-    }
-
-    throw new Error(data.detail || "Unable to reach authentication server. Please try again.");
-  };
-
-  const resetPasswordWithCode = async (
-    email: string,
-    otp: string,
-    newPassword: string
-  ): Promise<{ success: boolean; message: string }> => {
-    const cleanEmail = email.trim().toLowerCase();
-    const response = await fetch('/api/auth/reset-password', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({
-        email: cleanEmail,
-        otp,
-        new_password: newPassword
-      })
-    });
-
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      throw new Error(data.detail || "Failed to reset password.");
-    }
-
-    return {
-      success: true,
-      message: data.message || "Password successfully updated!"
-    };
   };
 
   const registerAdmin = async (
@@ -1180,8 +1120,6 @@ export const AuthProvider: React.FC<{
         users,
         login,
         logout,
-        requestPasswordReset,
-        resetPasswordWithCode,
         registerAdmin,
         registerFaculty,
         registerStudent,
