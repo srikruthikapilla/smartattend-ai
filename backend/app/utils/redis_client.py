@@ -44,7 +44,7 @@ def get_redis_client():
 
     Resilience guarantees:
     - Thread-safe singleton creation via threading.Lock().
-    - Thread-safe connection pooling (redis.ConnectionPool, max_connections=50).
+    - Thread-safe connection pooling with a configurable per-process limit.
     - Failure backoff cooldown (e.g. 15s) so failed connections don't block
       subsequent requests or freeze the asyncio event loop with synchronous socket timeouts.
     - Fast fail without blocking sockets while cooldown is active.

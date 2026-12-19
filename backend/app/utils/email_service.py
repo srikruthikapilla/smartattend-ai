@@ -2,6 +2,8 @@ import ssl
 import socket
 import smtplib
 import logging
+import os
+from contextlib import suppress
 from email.message import EmailMessage
 from typing import Optional, Dict, Any, List, Tuple
 
@@ -154,6 +156,18 @@ def _get_port_candidates(primary_server: str, primary_port: int, primary_use_ssl
     return candidates
 
 
+class _DeliveryUncertain(Exception):
+    """The connection failed during message submission."""
+
+
+def _is_quota_response(reason: bytes) -> bool:
+    reason = reason.lower()
+    return any(term in reason for term in (
+        b"daily limit", b"daily sending", b"daily email", b"daily quota",
+        b"sending limit", b"sending quota", b"quota exceeded", b"not enough credits",
+    ))
+
+
 def _dispatch_smtp_message(
     server_host: str,
     port: int,
@@ -165,22 +179,35 @@ def _dispatch_smtp_message(
 ) -> None:
     """Internal helper to dispatch message with appropriate TLS/SSL mode."""
     ctx = ssl.create_default_context()
-    if use_ssl or port == 465:
-        with smtplib.SMTP_SSL(server_host, port, timeout=timeout, context=ctx) as server:
-            server.login(login, key)
-            server.send_message(msg)
-    else:
-        with smtplib.SMTP(server_host, port, timeout=timeout) as server:
+    implicit_tls = use_ssl or port == 465
+    server = (
+        smtplib.SMTP_SSL(server_host, port, timeout=timeout, context=ctx)
+        if implicit_tls else smtplib.SMTP(server_host, port, timeout=timeout)
+    )
+    try:
+        if not implicit_tls:
             server.ehlo()
             server.starttls(context=ctx)
             server.ehlo()
-            server.login(login, key)
+        server.login(login, key)
+        try:
             server.send_message(msg)
+        except smtplib.SMTPResponseException as error:
+            if error.smtp_code == -1:
+                raise _DeliveryUncertain from error
+            raise
+        except (OSError, smtplib.SMTPServerDisconnected) as error:
+            raise _DeliveryUncertain from error
+        with suppress(OSError, smtplib.SMTPException):
+            server.quit()
+    finally:
+        with suppress(OSError):
+            server.close()
 
 
 def send_otp_email(to_email: str, recipient_name: str, otp_code: str, purpose: str = "reset") -> bool:
     """
-    Sends an OTP verification email using Brevo (Sendinblue) SMTP.
+    Sends an OTP through Brevo, Mailjet, or Resend in priority order.
     Supports purpose="reset" (password reset) and purpose="enrollment" (student face enrollment).
     Supports port 587 (STARTTLS), port 465 (SMTPS), and port 2525 with automatic fallback
     if the cloud host blocks the primary port.
@@ -189,7 +216,24 @@ def send_otp_email(to_email: str, recipient_name: str, otp_code: str, purpose: s
     """
     clean_email = to_email.strip().lower()
 
-    if not BREVO_SMTP_LOGIN or not BREVO_SMTP_KEY:
+    sender_email = BREVO_FROM_EMAIL.strip() if BREVO_FROM_EMAIL else BREVO_SMTP_LOGIN.strip()
+    providers = []
+    if BREVO_SMTP_LOGIN and BREVO_SMTP_KEY:
+        candidates = _get_port_candidates(BREVO_SMTP_SERVER, BREVO_SMTP_PORT, BREVO_SMTP_USE_SSL)
+        providers.append(("Brevo", candidates, BREVO_SMTP_LOGIN, BREVO_SMTP_KEY, sender_email))
+
+    mailjet_login = os.getenv("MAILJET_API_KEY", "").strip()
+    mailjet_key = os.getenv("MAILJET_SECRET_KEY", "").strip()
+    mailjet_sender = os.getenv("MAILJET_FROM_EMAIL", "").strip()
+    if mailjet_login and mailjet_key and mailjet_sender:
+        providers.append(("Mailjet", [("in-v3.mailjet.com", 587, False)], mailjet_login, mailjet_key, mailjet_sender))
+
+    resend_key = os.getenv("RESEND_API_KEY", "").strip()
+    resend_sender = os.getenv("RESEND_FROM_EMAIL", "").strip()
+    if resend_key and resend_sender:
+        providers.append(("Resend", [("smtp.resend.com", 465, True)], "resend", resend_key, resend_sender))
+
+    if not providers:
         if not IS_PRODUCTION:
             logger.info(f"[Brevo SMTP: DEV MODE] ({purpose}) OTP for {clean_email}: {otp_code}")
             return True
@@ -197,7 +241,7 @@ def send_otp_email(to_email: str, recipient_name: str, otp_code: str, purpose: s
         return False
 
     # Validate sender email address
-    sender_email = BREVO_FROM_EMAIL.strip() if BREVO_FROM_EMAIL else BREVO_SMTP_LOGIN.strip()
+    sender_email = providers[0][4]
     from_header = f"{BREVO_FROM_NAME} <{sender_email}>" if BREVO_FROM_NAME else sender_email
 
     try:
@@ -254,80 +298,38 @@ def send_otp_email(to_email: str, recipient_name: str, otp_code: str, purpose: s
         )
         msg.add_alternative(html_content, subtype="html")
 
-        # Candidate server and ports to attempt (primary first, then cloud VPS fallbacks)
-        primary_use_ssl = BREVO_SMTP_USE_SSL or (BREVO_SMTP_PORT == 465)
-        candidates = _get_port_candidates(BREVO_SMTP_SERVER, BREVO_SMTP_PORT, primary_use_ssl)
+        for provider, candidates, login, key, sender_email in providers:
+            msg.replace_header("From", f"{BREVO_FROM_NAME} <{sender_email}>" if BREVO_FROM_NAME else sender_email)
+            msg.replace_header("Sender", sender_email)
+            msg.replace_header("Reply-To", sender_email)
+            for srv, prt, ssl_mode in candidates:
+                try:
+                    _dispatch_smtp_message(
+                        server_host=srv, port=prt, use_ssl=ssl_mode,
+                        login=login, key=key, msg=msg,
+                    )
+                    logger.info("[%s SMTP] Accepted %s OTP", provider, purpose)
+                    return True
+                except _DeliveryUncertain:
+                    logger.warning("[%s SMTP] OTP acceptance could not be confirmed", provider)
+                    return False
+                except smtplib.SMTPRecipientsRefused as error:
+                    code, reason = next(iter(error.recipients.values()), (0, b""))
+                    if code >= 500 and not _is_quota_response(reason):
+                        logger.warning("[%s SMTP] Permanently rejected OTP recipient (%s)", provider, code)
+                        return False
+                    break
+                except smtplib.SMTPResponseException as error:
+                    # An explicit rejection is safe to retry on the next provider.
+                    logger.warning("[%s SMTP] Rejected OTP submission (%s)", provider, error.smtp_code)
+                    break
+                except (OSError, smtplib.SMTPServerDisconnected):
+                    logger.warning("[%s SMTP] Connection failed on port %s", provider, prt)
+                except smtplib.SMTPException:
+                    logger.warning("[%s SMTP] SMTP negotiation failed", provider)
+                    break
 
-        last_error = None
-        for srv, prt, ssl_mode in candidates:
-            try:
-                _dispatch_smtp_message(
-                    server_host=srv,
-                    port=prt,
-                    use_ssl=ssl_mode,
-                    login=BREVO_SMTP_LOGIN,
-                    key=BREVO_SMTP_KEY,
-                    msg=msg,
-                    timeout=7
-                )
-                logger.info(
-                    f"[Brevo SMTP] Successfully dispatched {purpose} OTP to {clean_email} "
-                    f"via {srv}:{prt} ({'SSL' if ssl_mode else 'STARTTLS'})"
-                )
-                return True
-            except smtplib.SMTPAuthenticationError as auth_err:
-                logger.error(
-                    f"[Brevo SMTP] Authentication failed (535): {auth_err}. "
-                    f"Please verify BREVO_SMTP_LOGIN ('{BREVO_SMTP_LOGIN}') and BREVO_SMTP_KEY in Coolify / .env. "
-                    "In Brevo, generate an 'SMTP Key' under SMTP & API > SMTP Keys (do NOT use an API v3 key)."
-                )
-                last_error = auth_err
-                break  # Permanent credential error: do not retry other ports
-            except smtplib.SMTPSenderRefused as sender_err:
-                logger.error(
-                    f"[Brevo SMTP] Sender address refused: {sender_err}. "
-                    f"Sender '{sender_email}' is not authorized. In Brevo, verify this email under Senders & IPs > Senders."
-                )
-                last_error = sender_err
-                break  # Permanent sender configuration error: do not retry other ports
-            except smtplib.SMTPRecipientsRefused as recip_err:
-                logger.error(
-                    f"[Brevo SMTP] Recipient address refused ({clean_email}): {recip_err}."
-                )
-                last_error = recip_err
-                break  # Permanent recipient error: do not retry other ports
-            except smtplib.SMTPDataError as data_err:
-                logger.error(
-                    f"[Brevo SMTP] Message rejected by server: {data_err}."
-                )
-                last_error = data_err
-                break  # Permanent message error: do not retry other ports
-            except smtplib.SMTPResponseException as resp_err:
-                if resp_err.smtp_code in (534, 535):
-                    logger.error(f"[Brevo SMTP] Authentication rejected (535): {resp_err}.")
-                    last_error = resp_err
-                    break  # Permanent auth error
-                elif resp_err.smtp_code in (550, 551, 552, 553, 554):
-                    logger.error(f"[Brevo SMTP] Sender/relay policy rejected ({resp_err.smtp_code}): {resp_err}.")
-                    last_error = resp_err
-                    break  # Permanent sender/relay policy error
-                logger.error(f"[Brevo SMTP] SMTP response error on {srv}:{prt}: {resp_err}")
-                last_error = resp_err
-                continue
-            except (socket.timeout, TimeoutError, ConnectionRefusedError, socket.gaierror, OSError) as net_err:
-                logger.warning(
-                    f"[Brevo SMTP] Connection to {srv}:{prt} failed ({net_err}). "
-                    "Cloud VPS host may block this outbound port. Trying fallback port..."
-                )
-                last_error = net_err
-                continue
-            except Exception as other_err:
-                logger.error(f"[Brevo SMTP] Delivery error on {srv}:{prt}: {other_err}")
-                last_error = other_err
-                continue
-
-        logger.error(f"[Brevo SMTP] Failed to send email to {clean_email} across all ports: {last_error}")
-        logger.warning("[Brevo SMTP Fallback] OTP delivery failed; code withheld from logs.")
+        logger.warning("All configured SMTP providers failed to accept the OTP")
         return False
 
     except Exception as e:
