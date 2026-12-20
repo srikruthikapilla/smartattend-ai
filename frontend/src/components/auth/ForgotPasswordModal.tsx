@@ -20,12 +20,18 @@ export function GooglePasswordReset({ initialEmail = '', onSuccess }: {
   const [done, setDone] = useState(false);
   const [error, setError] = useState('');
   const account = email.trim().toLowerCase();
-  const valid = /^[^\\s@]+@gmail\\.com$/.test(account) &&
-    password.length >= 8 && new TextEncoder().encode(password).length <= 72 &&
-    password === confirmation;
+  const validationMessage = !/^[^\s@]+@gmail\.com$/.test(account)
+    ? 'Enter your registered Gmail address.'
+    : password.length < 8
+      ? 'Use at least 8 characters for your new password.'
+      : new TextEncoder().encode(password).length > 72
+        ? 'Your password is too long. Use a shorter password.'
+        : password !== confirmation
+          ? 'Enter the same password in both fields.'
+          : '';
 
   async function reset(credential: string) {
-    if (!valid || busy) return;
+    if (validationMessage || busy) return;
     setBusy(true);
     setError('');
     try {
@@ -53,18 +59,18 @@ export function GooglePasswordReset({ initialEmail = '', onSuccess }: {
     <div className="space-y-4">
       <p className="text-sm">Enter your registered Gmail address and a new password, then confirm your identity with Google.</p>
       <label className="block text-sm">Registered Gmail
-        <input className="input-field mt-1 w-full" type="email" autoComplete="email" value={email} disabled={busy} onChange={e => setEmail(e.target.value)} />
+        <input className="input-premium mt-1 w-full" type="email" autoComplete="email" value={email} disabled={busy} onChange={e => setEmail(e.target.value)} />
       </label>
       <label className="block text-sm">New password
-        <input className="input-field mt-1 w-full" type="password" autoComplete="new-password" value={password} disabled={busy} onChange={e => setPassword(e.target.value)} />
+        <input className="input-premium mt-1 w-full" type="password" autoComplete="new-password" value={password} disabled={busy} onChange={e => setPassword(e.target.value)} />
       </label>
       <label className="block text-sm">Confirm new password
-        <input className="input-field mt-1 w-full" type="password" autoComplete="new-password" value={confirmation} disabled={busy} onChange={e => setConfirmation(e.target.value)} />
+        <input className="input-premium mt-1 w-full" type="password" autoComplete="new-password" value={confirmation} disabled={busy} onChange={e => setConfirmation(e.target.value)} />
       </label>
-      {!valid && <p className="text-sm">Use a Gmail address and matching passwords of at least 8 characters and at most 72 bytes.</p>}
+      {validationMessage && <p className="text-sm" aria-live="polite">{validationMessage}</p>}
       {error && <p role="alert" className="text-sm text-rose-600">{error}</p>}
       {busy ? <p role="status">Verifying and updating password…</p>
-        : valid && <GoogleVerification onCredential={reset} />}
+        : !validationMessage && <GoogleVerification onCredential={reset} />}
     </div>
   );
 }
