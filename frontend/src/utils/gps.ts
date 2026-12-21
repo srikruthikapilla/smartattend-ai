@@ -5,6 +5,58 @@ export interface LocationCoordinates {
   longitude: number;
 }
 
+/** Wait for the phone to refine its initial location estimate. */
+export function waitForAccurateLocation(maxAccuracy: number, signal: AbortSignal): Promise<GeolocationCoordinates> {
+  return new Promise((resolve, reject) => {
+    const geolocation = navigator.geolocation;
+    if (!geolocation) return reject(new Error('This browser does not support location verification.'));
+
+    let watchId: number | undefined;
+    let bestAccuracy = Infinity;
+    let finished = false;
+    const cleanup = () => {
+      finished = true;
+      window.clearTimeout(deadline);
+      if (watchId !== undefined) geolocation.clearWatch(watchId);
+      signal.removeEventListener('abort', abort);
+    };
+    const fail = (message: string) => {
+      cleanup();
+      reject(new Error(message));
+    };
+    const abort = () => fail('Location request cancelled.');
+    const deadline = window.setTimeout(() => {
+      const message = Number.isFinite(bestAccuracy)
+        ? `GPS accuracy is too low (best reading: ${Math.round(bestAccuracy)} m; required: ${maxAccuracy} m or better).`
+        : 'Your phone did not return a GPS reading.';
+      fail(`${message} Enable Precise Location for your browser and retry near a window or outdoors.`);
+    }, 25000);
+    if (signal.aborted) return abort();
+    signal.addEventListener('abort', abort, { once: true });
+
+    try {
+      watchId = geolocation.watchPosition(({ coords }) => {
+        if (finished) return;
+        const { latitude, longitude, accuracy } = coords;
+        if (![latitude, longitude, accuracy].every(Number.isFinite)
+            || Math.abs(latitude) > 90 || Math.abs(longitude) > 180 || accuracy < 0) return;
+        bestAccuracy = Math.min(bestAccuracy, accuracy);
+        if (accuracy <= maxAccuracy) {
+          cleanup();
+          resolve(coords);
+        }
+      }, error => {
+        if (!finished && error.code === 1) {
+          fail('Allow location access and enable Precise Location for your browser, then retry.');
+        }
+      }, { enableHighAccuracy: true, maximumAge: 0, timeout: 25000 });
+      if (finished) geolocation.clearWatch(watchId);
+    } catch {
+      fail('Could not start location verification. Check browser location permissions and retry.');
+    }
+  });
+}
+
 /**
  * Returns the user's current GPS coordinates.
  */

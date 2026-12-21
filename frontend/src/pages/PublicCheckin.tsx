@@ -16,7 +16,7 @@ import {
   type EnrollmentProgress
 } from '../utils/faceRecognition';
 import { enrollPlatformBiometrics, verifyPlatformBiometrics } from '../utils/webauthnBiometrics';
-import { calculateDistance } from '../utils/gps';
+import { calculateDistance, waitForAccurateLocation } from '../utils/gps';
 import {
   QrCode, MapPin, ScanFace, Eye, CheckCircle2, AlertTriangle,
   Sparkles, Fingerprint, RefreshCw, ArrowRight, User,
@@ -415,15 +415,24 @@ export const PublicCheckin: React.FC = () => {
   };
 
   // 6. Geolocation (Seamless & Non-Intrusive — Dynamic Session Baseline)
+  const locationRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => locationRequest.current?.abort(), [token, mode]);
+
   const verifyLocation = async () => {
+    locationRequest.current?.abort();
+    const controller = new AbortController();
+    locationRequest.current = controller;
     setCurrentCoords(null);
     setStep('location_check');
     let centerLat: number, centerLng: number, sessionRadius: number;
     try {
       if (!token) throw new Error('Scan the current faculty QR code to load the session location.');
       // Refresh on retries too: another GPS reading cannot repair missing session data.
-      const response = await fetch(`/api/checkin/session/${encodeURIComponent(token)}`, { cache: 'no-store' });
+      const response = await fetch(`/api/checkin/session/${encodeURIComponent(token)}`, {
+        cache: 'no-store', signal: controller.signal,
+      });
       const data = await safeJson(response);
+      if (controller.signal.aborted) return;
       if (!response.ok || !data.valid) throw new Error(typeof data.detail === 'string' ? data.detail : 'Session expired. Scan the current faculty QR code.');
       const latitude = data.geofence?.centerLat ?? data.session?.faculty_lat;
       const longitude = data.geofence?.centerLng ?? data.session?.faculty_lng;
@@ -436,30 +445,14 @@ export const PublicCheckin: React.FC = () => {
       setSessionData(data.session);
       setGeofenceData(data.geofence);
     } catch (error) {
+      if (controller.signal.aborted) return;
       setErrorMessage(error instanceof Error ? error.message : 'Could not load the session location. Retry when connected.');
       setStep('location_error');
       return;
     }
-    if (!navigator.geolocation) {
-      setErrorMessage('This browser does not support location verification.');
-      setStep('location_error');
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(pos => {
-      const { latitude: lat, longitude: lng } = pos.coords;
-      const accuracy = Number(pos.coords.accuracy);
-      if (![lat, lng, centerLat, centerLng, sessionRadius, accuracy].every(Number.isFinite)) {
-        setErrorMessage('Your device did not provide valid GPS coordinates or accuracy. Enable precise location and retry.');
-        setStep('location_error');
-        return;
-      }
-      // Accuracy is an estimate. Keep the client-side threshold aligned with
-      // the session boundary instead of rejecting normal desktop/Wi-Fi fixes.
-      if (accuracy > sessionRadius) {
-        setErrorMessage(`GPS accuracy is too low (${Math.round(accuracy)}m). Move outdoors or near a window and retry.`);
-        setStep('location_error');
-        return;
-      }
+    try {
+      const { latitude: lat, longitude: lng } = await waitForAccurateLocation(sessionRadius, controller.signal);
+      if (controller.signal.aborted) return;
       const distance = calculateDistance(lat, lng, centerLat, centerLng);
       setDistanceMeters(distance);
 
@@ -471,10 +464,11 @@ export const PublicCheckin: React.FC = () => {
 
       setCurrentCoords({ lat, lng });
       setStep('camera_scan');
-    }, error => {
-      setErrorMessage(error.code === 1 ? 'Allow location access to verify classroom attendance.' : 'Could not obtain your location. Move near a window and retry.');
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      setErrorMessage(error instanceof Error ? error.message : 'Could not obtain your location.');
       setStep('location_error');
-    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+    }
   };
 
   // 7. Real-Time Camera, Eye Blink Liveness & Live Face Matching Loop
