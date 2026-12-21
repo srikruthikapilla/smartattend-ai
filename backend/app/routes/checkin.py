@@ -35,7 +35,7 @@ from app.routes.student_face import student_face_cache
 from app.utils.geofence import current_geofence, calculate_haversine_distance
 from app.utils.face_matcher import compare_face_embeddings, valid_face_vector
 from app.utils.blink_detection import verify_live_blink
-from app.database import get_db, get_db_context
+from app.database import get_db
 from app.dependencies.auth import verify_edge_key, get_current_user, get_optional_current_user, require_role, require_student_report
 from app.routes.auth import _rate_limit, _get_hall_ticket_rate_limit_key, get_checkin_rate_limit_key
 from app.services.face_recognition_service import face_service
@@ -74,29 +74,6 @@ def set_sio_server(sio):
     sio_server = sio
 
 
-def _normalize_student_key(value: str) -> str:
-    return str(value or "").strip().upper()
-
-
-def _load_enrolled_face_descriptor(hall_ticket: str) -> Optional[List[float]]:
-    """
-    Resolve the stored reference face for a student.
-    Prefers the persisted PostgreSQL descriptor (users & student_face_embeddings), then the in-memory enrollment cache.
-    """
-    normalized_ht = _normalize_student_key(hall_ticket)
-    if not normalized_ht:
-        return None
-
-    with get_db_context() as db:
-        student = db.query(Student).filter(func.upper(Student.hall_ticket_no) == normalized_ht).first()
-        if (student and student.status == "approved"
-                and student.face_enrollment_status == "enrolled"
-                and valid_face_vector(student.face_descriptor)):
-            return student.face_descriptor
-    # A revoked/missing database enrollment must never be resurrected from a cache.
-    return None
-
-
 @router.get("/api/checkin/session/{token:path}")
 def validate_checkin_session(token: str, db: Session = Depends(get_db)):
     session = resolve_session(_extract_raw_token(token), db)
@@ -123,39 +100,20 @@ def get_student_enrollment_status(request: Request, hall_ticket: str, db: Sessio
     if not re.match(r"^2[0-9A-Z]{8,9}$", ht):
         raise HTTPException(status_code=400, detail="Invalid Hall Ticket format. Must be 9 or 10 alphanumeric characters starting with '2'.")
 
-    # Fast-path: Check high-performance Redis cache first (60s TTL)
-
-    student_name = f"Student ({ht})"
-    branch = "CSE"
-    section = "A"
-    year = 3
-    enrolled_desc = _load_enrolled_face_descriptor(ht)
-    is_bio_enrolled = False
-
-    try:
-        student = db.query(Student).filter(
-            or_(
-                func.upper(Student.hall_ticket_no) == ht,
-                func.lower(Student.email).like(f"{ht.lower()}@%")
-            )
-        ).first()
-
-        if student:
-            student_name = student.name or student_name
-            branch = student.branch or branch
-            section = student.section or section
-            year = int(student.year or 3)
-            if not enrolled_desc and student.face_descriptor:
-                if isinstance(student.face_descriptor, list) and len(student.face_descriptor) in (128, 512):
-                    enrolled_desc = student.face_descriptor
-            is_bio_enrolled = (student.biometric_enrollment_status == "enrolled") or bool(student.biometric_credential_id)
-    except Exception as e:
-        logger.warning(f"PostgreSQL student lookup note: {e}")
-
-    is_face_enrolled = bool(enrolled_desc and isinstance(enrolled_desc, list) and len(enrolled_desc) in (128, 512))
+    student = db.query(Student).filter(
+        func.upper(Student.hall_ticket_no) == ht,
+        Student.status == "approved",
+    ).first()
+    is_face_enrolled = bool(
+        student and student.face_enrollment_status == "enrolled"
+        and valid_face_vector(student.face_descriptor)
+    )
+    is_bio_enrolled = bool(student and (
+        student.biometric_enrollment_status == "enrolled" or student.biometric_credential_id
+    ))
 
     result = {
-        "hallTicketNo": ht, "isRegistered": True,
+        "hallTicketNo": ht, "isRegistered": student is not None,
         "isFaceEnrolled": is_face_enrolled, "isBiometricEnrolled": is_bio_enrolled,
         "isAlreadyMarked": False, "alreadyMarkedRecord": None,
         "profile": {"hallTicketNo": ht, "faceEnrolled": is_face_enrolled,

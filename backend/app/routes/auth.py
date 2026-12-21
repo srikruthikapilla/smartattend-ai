@@ -987,8 +987,10 @@ def verify_student_google(
     if not re.fullmatch(r"2[0-9A-Z]{8,9}", hall_ticket):
         raise HTTPException(400, "Enter a valid hall ticket.")
     student = db.query(Student).filter(func.upper(Student.hall_ticket_no) == hall_ticket).first()
-    if not student or not student.email or student.status != "approved":
-        raise HTTPException(403, "Verification requires an approved student record with a registered Gmail address.")
+    if not student or student.status != "approved":
+        raise HTTPException(403, "No approved student record was found. Check your hall ticket or ask an administrator to approve your roster entry.")
+    if not student.email or not student.email.strip().lower().endswith("@gmail.com"):
+        raise HTTPException(403, "Ask an administrator to add your Gmail address to your student record.")
     claims = verify_google_identity(payload.credential, student.email)
     consume_google_credential(payload.credential, claims)
 

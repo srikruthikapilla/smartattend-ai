@@ -202,6 +202,9 @@ export const PublicCheckin: React.FC = () => {
       const resp = await fetch(`/api/student/check-status/${formatted}`);
       const data = await safeJson(resp);
       if (!resp.ok) throw new Error(data.detail || "Unable to check face enrollment. Please retry.");
+      if (!data.isRegistered) {
+        throw new Error("No approved student record was found for this hall ticket. Check the number or ask an administrator to approve your roster entry.");
+      }
 
       // 1. If already marked present today / in this session -> Directly show Attendance Success!
       if (data.isAlreadyMarked && data.alreadyMarkedRecord) {
