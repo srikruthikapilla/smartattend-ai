@@ -28,9 +28,12 @@ export const Modal: React.FC<ModalProps> = ({
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-end justify-center p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:items-center sm:p-4">
           {/* Backdrop */}
           <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label={title}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -49,20 +52,22 @@ export const Modal: React.FC<ModalProps> = ({
           >
             {/* Outer shell */}
             <div className="card-premium">
-              <div className="card-premium-inner !p-0 overflow-hidden">
+              <div className="card-premium-inner !p-0 flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden">
                 {/* Modal Header */}
-                <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-white/[0.06]">
+                <div className="flex shrink-0 items-center justify-between px-4 py-2 sm:px-6 border-b border-slate-100 dark:border-white/[0.06]">
                   <h3 className="text-base font-bold text-slate-900 dark:text-white font-heading tracking-tight">{title}</h3>
                   <button
+                    type="button"
+                    aria-label="Close dialog"
                     onClick={onClose}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-all duration-300 ease-premium"
+                    className="grid size-11 place-items-center rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-all duration-300 ease-premium"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
 
                 {/* Modal Body */}
-                <div className="p-6">{children}</div>
+                <div className="min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6">{children}</div>
               </div>
             </div>
           </motion.div>

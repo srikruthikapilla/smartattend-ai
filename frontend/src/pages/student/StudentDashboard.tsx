@@ -1,399 +1,150 @@
-import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { PublicCheckin } from '../PublicCheckin';
+import { StudentQrReader } from '../../components/qr/StudentQrReader';
+import { CalendarDays, KeyRound, LogOut, QrCode } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { useAttendance } from '../../context/AttendanceContext';
-import { useTheme } from '../../context/ThemeContext';
-import { QRScannerModal } from '../../components/qr/QRScannerModal';
-import FaceEnrollmentModal from "../../components/face/FaceEnrollmentModal";
-import {
-  QrCode, ShieldCheck, Sparkles, MapPin, ScanFace, Timer, Info,
-  CheckCircle2, Radio, User, BookOpen, Sun, Moon, ArrowRight, Clock,
-  GraduationCap
-} from 'lucide-react';
 
-export const StudentDashboard: React.FC = () => {
-  const { currentUser } = useAuth();
-  const { attendanceRecords, activeSession } = useAttendance();
-  const { theme, toggleTheme } = useTheme();
+interface StudentReport {
+  attendancePercentage: number;
+  totalSessionsAttended: number;
+  totalSessionsConducted: number;
+  records: { id: string; marked_at: string | null; status: string }[];
+}
 
-  const [isScannerOpen, setIsScannerOpen] = useState(false);
-  const [isFaceModalOpen, setIsFaceModalOpen] = useState(false);
+export function StudentDashboard() {
+  const { currentUser, logout } = useAuth();
+  const ticket = currentUser?.hallTicketNo;
+  const [scanning, setScanning] = useState(false);
+  const [scanToken, setScanToken] = useState('');
+  const [report, setReport] = useState<StudentReport | null>(null);
+  const [reportError, setReportError] = useState('');
+  const [reportAttempt, setReportAttempt] = useState(0);
+  const [showPassword, setShowPassword] = useState(false);
+  const [password, setPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmation, setConfirmation] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [passwordMessage, setPasswordMessage] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState('');
 
-  // Logged in student profile
-  const student = currentUser;
+  useEffect(() => {
+    if (!ticket) return;
+    const controller = new AbortController();
+    setReport(null);
+    setReportError('');
+    async function load() {
+      const response = await fetch(`/api/student/records/${encodeURIComponent(ticket!)}`, { signal: controller.signal });
+      if (!response.ok) throw new Error('Could not load your attendance.');
+      const data = await response.json();
+      if (!controller.signal.aborted) setReport(data);
+    }
+    void load().catch(() => {
+      if (!controller.signal.aborted) setReportError('Could not load your attendance. Try again.');
+    });
+    return () => controller.abort();
+  }, [ticket, reportAttempt]);
 
-  const myRecords = student
-    ? attendanceRecords.filter(r => r.studentId === student.uid || r.hallTicketNo === student.hallTicketNo)
-    : [];
-
-  const presentCount = myRecords.filter(r => r.status === 'present').length;
-  const lateCount = myRecords.filter(r => r.status === 'late').length;
-  const absentCount = myRecords.filter(r => r.status === 'absent').length;
-  const total = myRecords.length;
-  const myPct = total > 0 ? Math.round(((presentCount + lateCount) / total) * 100) : 0;
-
-  const getComplianceLabel = (pct: number, totalCount: number) => {
-    if (totalCount === 0) return { label: 'No Records Yet', color: 'bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-500/20' };
-    if (pct >= 75) return { label: 'Eligible for Exams (>= 75%)', color: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20' };
-    if (pct >= 65) return { label: 'Condonation (65% - 74%)', color: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20' };
-    return { label: 'Detained (< 65%)', color: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20' };
-  };
-
-  const compliance = getComplianceLabel(myPct, total);
-
-  if (!student) {
-    return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white flex items-center justify-center p-4">
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8 max-w-md text-center space-y-4 shadow-sm">
-          <div className="w-12 h-12 rounded-full bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center mx-auto">
-            <User className="w-6 h-6" />
-          </div>
-          <h2 className="text-xl font-bold font-heading">Student Portal Login Required</h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Please log in with your student institutional credentials to view your live attendance and academic eligibility.
-          </p>
-          <Link
-            to="/login"
-            className="inline-flex items-center justify-center gap-2 w-full py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-500 transition font-heading"
-          >
-            Go to Login
-          </Link>
-        </div>
-      </div>
-    );
+  async function changePassword() {
+    if (busy) return;
+    setPasswordError('');
+    setPasswordMessage(null);
+    if (newPassword !== confirmation) {
+      setPasswordError('Enter the same new password in both fields.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const response = await fetch('/api/auth/student/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password, new_password: newPassword }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Could not change your password.');
+      setPassword('');
+      setNewPassword('');
+      setConfirmation('');
+      setShowPassword(false);
+      setPasswordMessage('Password updated.');
+    } catch (failure) {
+      setPasswordError(failure instanceof Error ? failure.message : 'Could not change your password.');
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
-    <div className="min-h-screen bg-surface dark:bg-surface-dark text-slate-900 dark:text-white transition-colors duration-500 p-4 sm:p-6 lg:p-8">
-      <div className="max-w-[1440px] mx-auto w-full space-y-6 animate-fade-up">
-
-        {/* Top Header & Navigation Bar */}
-        <div className="card-elevation flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 sm:p-6">
-          <div className="flex items-center gap-4">
-            <img
-              src="/assets/logos/logo.png"
-              alt="Smart Attend Logo"
-              className="w-10 h-10 sm:w-11 sm:h-11 object-contain flex-shrink-0"
-            />
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight font-heading leading-tight">
-                  Student Portal
-                </h1>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-accent-muted text-accent font-heading">
-                  <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse"></span>
-                  SBIT
-                </span>
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Swarna Bharathi Institute of Science & Technology • Khammam
-              </p>
-            </div>
+    <main className="min-h-[100dvh] bg-surface px-3 py-4 text-slate-900 dark:bg-surface-dark dark:text-white sm:px-6 sm:py-8">
+      <div className="mx-auto max-w-4xl space-y-4">
+        <header className="card-elevation flex flex-wrap items-center justify-between gap-3 p-4 sm:p-6">
+          <div className="min-w-0">
+            <p className="text-sm text-accent">Student portal</p>
+            <h1 className="break-words text-2xl font-bold tracking-tight">{currentUser?.name}</h1>
+            <p className="text-sm text-slate-600 dark:text-slate-300">{ticket}</p>
           </div>
+          <button type="button" className="btn-outline min-h-11" onClick={logout}><LogOut className="size-4" /> Sign out</button>
+        </header>
 
-          <div className="flex items-center gap-2.5 sm:gap-3 flex-wrap">
-            {/* Direct Link to Kiosk Check-In */}
-            <Link
-              to="/checkin"
-              className="btn-outline"
-            >
-              <QrCode className="w-4 h-4 text-accent" />
-              <span>Fast QR Kiosk</span>
-            </Link>
-
-            {/* Theme Toggle */}
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className="p-2.5 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:text-slate-300 border border-slate-200 dark:border-slate-800 bg-white dark:bg-surface-card-dark transition-colors shadow-xs"
-              title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Mode`}
-            >
-              {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-600" />}
+        <section className="card-elevation space-y-3 p-4 sm:p-6">
+          <h2 className="flex items-center gap-2 text-lg font-bold"><QrCode className="size-5 text-accent" /> Check in</h2>
+          {!scanning && !scanToken ? (
+            <button type="button" disabled={!ticket} className="btn-primary min-h-12 w-full" onClick={() => setScanning(true)}>
+              <QrCode className="size-5" /> Scan QR to mark attendance
             </button>
-          </div>
-        </div>
+          ) : (
+            <>
+              {scanToken && ticket ? <PublicCheckin sessionToken={scanToken} studentTicket={ticket}
+                onMarked={() => setReportAttempt(value => value + 1)} />
+                : <StudentQrReader onToken={token => { setScanToken(token); setScanning(false); }} />}
+              <button type="button" className="btn-outline min-h-11 w-full" onClick={() => {
+                setScanToken(''); setScanning(false);
+              }}>Close check-in</button>
+            </>
+          )}
+        </section>
 
-        {/* Student Profile Welcome Card */}
-        <div className="card-elevation flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 sm:p-6">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className="text-xs font-bold text-accent uppercase tracking-wider font-heading">
-                Verified Student
-              </span>
-              <span className="text-slate-300 dark:text-slate-700">•</span>
-              <span className="text-xs font-mono font-bold text-slate-600 dark:text-slate-300">
-                HT: {student.hallTicketNo}
-              </span>
-            </div>
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight font-heading">
-              Welcome back, {student.name}
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Branch: <span className="font-semibold text-slate-800 dark:text-slate-200">{student.branch || 'CSE'}</span> | Year: <span className="font-semibold text-slate-800 dark:text-slate-200">{student.year || '3rd Year'}</span> | Section: <span className="font-semibold text-slate-800 dark:text-slate-200">{student.section || 'A'}</span>
-            </p>
-          </div>
-
-          <div className="flex items-center gap-3 flex-wrap">
-            {/* Biometric Status Button */}
-            <button
-              onClick={() => setIsFaceModalOpen(true)}
-              className="btn-outline"
-            >
-              <Sparkles className="w-4 h-4 text-accent" />
-              <span>Biometrics:</span>
-              {student.faceEnrollmentStatus === 'enrolled' ? (
-                <span className="text-accent font-extrabold">Enrolled ✓</span>
-              ) : (
-                <span className="text-amber-500">Enroll Face</span>
-              )}
-            </button>
-
-            {/* Primary Quick Check-in Button */}
-            <button
-              onClick={() => setIsScannerOpen(true)}
-              className="btn-primary"
-            >
-              <ScanFace className="w-4 h-4" />
-              <span>Scan & Check-In</span>
-            </button>
-          </div>
-        </div>
-
-
-      {/* Bento Grid Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-
-        {/* Live Session Check-In Card (5 cols) */}
-        <div className="lg:col-span-5 card-elevation p-6 flex flex-col justify-between relative overflow-hidden">
-          <div>
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
-              <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-accent animate-ping"></span>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white font-heading">
-                  Live Lecture Status
-                </h3>
+        <section className="card-elevation space-y-4 p-4 sm:p-6">
+          <h2 className="flex items-center gap-2 text-lg font-bold"><CalendarDays className="size-5 text-accent" /> My attendance</h2>
+          {reportError ? (
+            <div className="space-y-2"><p role="alert">{reportError}</p><button type="button" className="btn-outline min-h-11" onClick={() => setReportAttempt(n => n + 1)}>Retry</button></div>
+          ) : !report ? <p role="status">Loading attendance…</p> : (
+            <>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-xl bg-accent-muted p-3"><p className="text-sm">Attendance</p><strong className="text-2xl tabular-nums">{report.attendancePercentage}%</strong></div>
+                <div className="rounded-xl bg-slate-100 p-3 dark:bg-slate-800"><p className="text-sm">Sessions attended</p><strong className="text-2xl tabular-nums">{report.totalSessionsAttended}/{report.totalSessionsConducted}</strong></div>
               </div>
-              <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider font-heading ${
-                activeSession
-                  ? 'bg-accent-muted text-accent border border-accent/20'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
-              }`}>
-                {activeSession ? 'Broadcasting Now' : 'Standby'}
-              </span>
-            </div>
+              {report.records.length ? (
+                <ul className="divide-y divide-slate-200 dark:divide-slate-700">
+                  {report.records.map(record => (
+                    <li key={record.id} className="flex flex-wrap justify-between gap-2 py-3 text-sm">
+                      <span>{record.marked_at ? new Date(record.marked_at).toLocaleString() : 'Date unavailable'}</span>
+                      <span className="font-semibold capitalize">{record.status}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="text-sm">No attendance records yet.</p>}
+            </>
+          )}
+        </section>
 
-            <div className="my-6">
-              {activeSession ? (
-                <div className="space-y-4">
-                  <div className="p-4 rounded-xl bg-accent-muted/40 border border-accent/20">
-                    <div className="flex items-center gap-2 text-xs font-bold text-accent uppercase tracking-wide font-heading">
-                      <BookOpen className="w-3.5 h-3.5" />
-                      <span>{activeSession.sessionTitle || 'Academic Lecture Session'}</span>
-                    </div>
-                    <div className="mt-2 text-xs text-slate-600 dark:text-slate-300 space-y-1 font-sans">
-                      <p><span className="font-semibold">Faculty:</span> {activeSession.facultyName || 'Course Faculty'}</p>
-                      <p><span className="font-semibold">Classroom:</span> {activeSession.room || 'Room 304 (Lab)'}</p>
-                      <p><span className="font-semibold">Geofence:</span> Verified within 50m radius</p>
-                    </div>
-                  </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Ensure camera is enabled for real-time 128-D facial verification with eye blink liveness confirmation.
-                  </p>
-                </div>
-              ) : (
-                <div className="py-8 text-center space-y-3">
-                  <div className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-surface-dim text-slate-400 flex items-center justify-center mx-auto">
-                    <Radio className="w-8 h-8 opacity-60" />
-                  </div>
-                  <div>
-                    <p className="text-sm font-bold text-slate-800 dark:text-slate-200 font-heading">
-                      No Active Lecture Session
-                    </p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 max-w-[280px] mx-auto mt-1">
-                      Your faculty will initiate a live dynamic QR code stream during class hours.
-                    </p>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <button
-            onClick={() => setIsScannerOpen(true)}
-            disabled={currentUser.status !== 'approved'}
-            className="btn-primary w-full justify-center py-3"
-          >
-            <ScanFace className="w-4 h-4" />
-            <span>Launch Face & QR Scanner</span>
-          </button>
-        </div>
-
-        {/* JNTUH Compliance & Overall Attendance Card (7 cols) */}
-        <div className="lg:col-span-7 card-elevation p-6 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-accent" />
-                <h3 className="text-base font-bold text-slate-900 dark:text-white font-heading">
-                  Academic Compliance & Eligibility
-                </h3>
-              </div>
-              <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider border font-heading ${compliance.color}`}>
-                {compliance.label}
-              </span>
-            </div>
-
-            <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-6 items-center">
-              <div>
-                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider font-heading">
-                  Overall Aggregate Attendance
-                </p>
-                <div className="flex items-baseline gap-1 mt-1">
-                  <span className="text-5xl font-black text-slate-900 dark:text-white tracking-tight font-heading tabular-nums">{myPct}</span>
-                  <span className="text-2xl font-bold text-slate-400">%</span>
-                </div>
-                <div className="mt-3 flex items-center gap-4 text-xs font-semibold">
-                  <div className="text-accent">
-                    <span className="font-bold">{presentCount}</span> Attended
-                  </div>
-                  <div className="text-slate-400">•</div>
-                  <div className="text-slate-600 dark:text-slate-400">
-                    <span className="font-bold">{total}</span> Total Sessions
-                  </div>
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                <div className="flex justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider font-heading">
-                  <span>Current: {myPct}%</span>
-                  <span className="text-rose-500">Threshold: 75%</span>
-                </div>
-                <div className="w-full h-3 bg-slate-100 dark:bg-surface-dim rounded-full overflow-hidden relative">
-                  <div
-                    className="h-full bg-accent rounded-full relative overflow-hidden transition-all duration-700"
-                    style={{ width: `${Math.min(myPct, 100)}%` }}
-                  />
-                  <div className="absolute top-0 bottom-0 w-0.5 bg-rose-500 left-[75%] z-10"></div>
-                </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                  <span className="font-bold text-slate-800 dark:text-slate-200">JNTUH Regulation:</span> 75% attendance is required to qualify for semester examinations.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-6 p-3.5 rounded-xl bg-slate-50 dark:bg-surface-dim border border-slate-200 dark:border-slate-800 flex items-center gap-3">
-            <Info className="w-4 h-4 text-accent flex-shrink-0" />
-            <p className="text-xs text-slate-600 dark:text-slate-300">
-              Attendance records are synced to Supabase & PostgreSQL in real-time with anti-proxy cryptographic stamps.
-            </p>
-          </div>
-        </div>
-
-        {/* Attendance Verification History Log (12 cols) */}
-        <div className="lg:col-span-12 card-elevation overflow-hidden">
-          <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-            <div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-white font-heading">Recent Attendance Logs</h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Detailed record logs with face AI confidence, eye blink liveness, and hardware biometric fallback.
-              </p>
-            </div>
-            <span className="px-3 py-1 rounded-full text-xs font-bold bg-slate-100 dark:bg-surface-dim text-slate-600 dark:text-slate-300 font-heading">
-              {myRecords.length} Check-ins
-            </span>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse min-w-[700px]">
-              <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-surface-dim/60 text-[11px] text-slate-500 dark:text-slate-400 uppercase tracking-wider font-bold font-heading">
-                  <th className="p-4">Date & Time</th>
-                  <th className="p-4">Session Title</th>
-                  <th className="p-4">Faculty</th>
-                  <th className="p-4">Verification Method</th>
-                  <th className="p-4 text-center">Liveness & Biometrics</th>
-                  <th className="p-4 text-center">Status</th>
-                </tr>
-              </thead>
-              <tbody className="text-xs text-slate-900 dark:text-white divide-y divide-slate-100 dark:divide-slate-800">
-                {myRecords.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="p-8 text-center text-xs text-slate-400">
-                      No attendance records logged yet. Click "Scan & Check-In" to mark attendance.
-                    </td>
-                  </tr>
-                ) : (
-                  myRecords.map(rec => {
-                    const d = new Date(rec.markedAt);
-                    return (
-                      <tr key={rec.recordId} className="hover:bg-slate-50 dark:hover:bg-surface-dim/40 transition-colors">
-                        <td className="p-4">
-                          <div className="font-bold text-slate-900 dark:text-white">{d.toLocaleDateString()}</div>
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400">{d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
-                        </td>
-                        <td className="p-4 font-semibold">
-                          {rec.sessionTitle || `${currentUser.branch || 'CSE'} - Section ${currentUser.section || 'A'}`}
-                        </td>
-                        <td className="p-4 text-slate-500 dark:text-slate-400">
-                          {rec.facultyName || 'Academic Faculty'}
-                        </td>
-                        <td className="p-4">
-                          <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold ${
-                            rec.verificationMethod === 'face_recognition'
-                              ? 'bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800'
-                              : rec.verificationMethod === 'biometric_fallback'
-                              ? 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800'
-                              : 'bg-accent-muted text-accent border border-accent/20'
-                          }`}>
-                            {rec.verificationMethod === 'face_recognition'
-                              ? 'Face AI (128-D)'
-                              : rec.verificationMethod === 'biometric_fallback'
-                              ? 'Biometric Platform'
-                              : 'Dynamic QR + GPS'}
-                          </span>
-                        </td>
-                        <td className="p-4 text-center">
-                          {rec.blinkVerified ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
-                              Blink Verified ✓
-                            </span>
-                          ) : rec.biometricVerified ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800">
-                              TouchID / Windows Hello ✓
-                            </span>
-                          ) : (
-                            <span className="text-[11px] text-slate-400 font-mono">GPS {rec.gpsDistanceMeters || 18}m</span>
-                          )}
-                        </td>
-                        <td className="p-4 text-center">
-                          <span className={`inline-flex items-center justify-center px-2.5 py-1 rounded-md text-xs font-bold font-heading ${
-                            rec.status === 'present'
-                              ? 'badge-eligible'
-                              : rec.status === 'late'
-                              ? 'badge-warning'
-                              : 'badge-detained'
-                          } w-full max-w-[80px]`}>
-                            {rec.status.toUpperCase()}
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
+        <section className="card-elevation space-y-3 p-4 sm:p-6">
+          <h2 className="flex items-center gap-2 text-lg font-bold"><KeyRound className="size-5 text-accent" /> Account</h2>
+          <p className="break-all text-sm">{currentUser?.email}</p>
+          {passwordMessage && <p role="status" className="text-sm">{passwordMessage}</p>}
+          {showPassword ? (
+            <form className="max-w-md space-y-3" onSubmit={e => { e.preventDefault(); void changePassword(); }}>
+              <label className="block text-sm">Current password<input required type="password" autoComplete="current-password" className="input-premium mt-1 min-h-12" value={password} onChange={e => setPassword(e.target.value)} disabled={busy} /></label>
+              <label className="block text-sm">New password<input required minLength={8} type="password" autoComplete="new-password" className="input-premium mt-1 min-h-12" value={newPassword} onChange={e => setNewPassword(e.target.value)} disabled={busy} /></label>
+              <label className="block text-sm">Confirm new password<input required type="password" autoComplete="new-password" className="input-premium mt-1 min-h-12" value={confirmation} onChange={e => setConfirmation(e.target.value)} disabled={busy} /></label>
+              {passwordError && <p role="alert" className="text-sm text-rose-600">{passwordError}</p>}
+              <button className="btn-primary min-h-11 w-full sm:w-auto" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save password'}</button>
+            </form>
+          ) : <button type="button" className="btn-outline min-h-11" onClick={() => setShowPassword(true)}>Change password</button>}
+        </section>
       </div>
-
-      <QRScannerModal isOpen={isScannerOpen} onClose={() => setIsScannerOpen(false)} />
-      <FaceEnrollmentModal isOpen={isFaceModalOpen} onClose={() => setIsFaceModalOpen(false)} />
-      </div>
-    </div>
+    </main>
   );
-};
+}
 
 export default StudentDashboard;
 

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { ForgotPasswordModal } from '../../components/auth/ForgotPasswordModal';
 import PortalFieldCollection from '@/components/ui/portal-field';
@@ -8,8 +8,7 @@ import { Eye, EyeOff, AlertCircle, ArrowRight, Check, LockKeyhole, Mail, Fingerp
 const TYPING_WORDS = ['verified.', 'automated.', 'intelligent.', 'anti-proxy.', 'streamlined.'];
 
 export const Login: React.FC = () => {
-  const { login, currentUser } = useAuth();
-  const navigate = useNavigate();
+  const { login } = useAuth();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -57,10 +56,7 @@ export const Login: React.FC = () => {
     try {
       const cleanEmail = email.trim().toLowerCase();
       const success = await login(cleanEmail, password);
-      if (success) {
-        const userRole = (await useAuth()).currentUser?.role || 'faculty';
-        navigate(userRole === 'admin' ? '/admin/dashboard' : userRole === 'student' ? '/student/dashboard' : '/faculty/dashboard', { replace: true });
-      } else {
+      if (!success) {
         setError('Invalid email or password.');
       }
     } catch (err: any) {
@@ -265,6 +261,7 @@ export const Login: React.FC = () => {
               )}
             </button>
           </form>
+          <Link to="/student/login" className="mt-4 flex min-h-11 items-center justify-center text-sm font-semibold text-accent">Student sign in</Link>
         </div>
       </div>
 

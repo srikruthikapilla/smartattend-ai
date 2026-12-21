@@ -80,6 +80,9 @@ def init_db() -> None:
     Base.metadata.create_all(bind=engine)
     logger.info("PostgreSQL tables verified / created.")
 
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE students ADD COLUMN IF NOT EXISTS password_hash VARCHAR(255)"))
+
     # Incremental column migrations & constraints
     try:
         with engine.connect() as conn:

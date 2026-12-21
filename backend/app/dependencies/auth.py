@@ -166,6 +166,9 @@ def require_student_report(hall_ticket: str, request: Request,
                            caller=Depends(get_optional_current_user)):
     if caller and caller["role"] in ("admin", "faculty"):
         return caller
+    if (caller and caller["role"] == "student"
+            and (caller.get("hall_ticket_no") or "").strip().upper() == hall_ticket.strip().upper()):
+        return caller
     report_token = request.headers.get("x-student-report-token", "")
     try:
         claims = jwt.decode(report_token, JWT_SECRET, algorithms=["HS256"],

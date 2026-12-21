@@ -81,7 +81,7 @@ export const FacultyDashboard: React.FC = () => {
         </div>
 
         {/* Header Action Buttons */}
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="grid grid-cols-1 gap-2.5 max-sm:[&>button]:min-h-11 sm:flex sm:flex-wrap sm:items-center">
           <button
             onClick={() => {
               setSelectedStudentLookup('');
@@ -139,7 +139,7 @@ export const FacultyDashboard: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
 
         {/* Left Column: Dynamic QR Generator (5 cols) */}
-        <div className="lg:col-span-5 flex flex-col gap-4">
+        <div className="min-w-0 lg:col-span-5 flex flex-col gap-4">
 
           {/* QR Card */}
           <div className="card-elevation p-5 sm:p-6 flex flex-col items-center">
@@ -232,7 +232,7 @@ export const FacultyDashboard: React.FC = () => {
         </div>
 
         {/* Right Column: Live Attendance Student Roster (7 cols) */}
-        <div className="lg:col-span-7 flex flex-col gap-4">
+        <div className="min-w-0 lg:col-span-7 flex flex-col gap-4">
           <LiveAttendanceRoster
             title="Real-Time Student Attendance Roster"
             defaultBranch={activeSession?.branch || currentUser?.assignedBranch || "CSE"}

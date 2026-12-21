@@ -3,7 +3,7 @@ Smart Attend — Authentication & User Management Routes
 ========================================================
 Dedicated authentication for Faculty and Administrators using native bcrypt.
 Password recovery and student identity verification use Google Sign-In.
-Student accounts are passwordless roster records.
+Students activate their roster accounts with verified Gmail.
 """
 
 import os
@@ -909,6 +909,88 @@ def consume_google_credential(credential: str, claims: dict) -> None:
         raise HTTPException(503, "Google verification is temporarily unavailable.")
     if not claimed:
         raise HTTPException(401, "This Google verification was already used. Sign in again.")
+
+
+class StudentLoginRequest(BaseModel):
+    hall_ticket_no: str = Field(min_length=9, max_length=10)
+    password: str = Field(min_length=1, max_length=72)
+    credential: str | None = Field(default=None, max_length=8192)
+    new_password: str | None = Field(default=None, max_length=72)
+
+
+class StudentPasswordChange(BaseModel):
+    password: str = Field(min_length=1, max_length=72)
+    new_password: str = Field(min_length=8, max_length=72)
+
+
+def validate_student_password(password: str, hall_ticket: str) -> None:
+    if len(password) < 8 or len(password.encode()) > 72:
+        raise HTTPException(400, "Use a password of at least 8 characters and at most 72 bytes.")
+    if password.strip().upper() == hall_ticket.upper():
+        raise HTTPException(400, "Choose a password different from your hall ticket.")
+
+
+def set_student_session(response: Response, student: Student) -> None:
+    student_id = str(student.id)
+    token = pyjwt.encode({
+        "sub": student_id, "id": student_id, "role": "student",
+        "jti": str(uuid.uuid4()), "type": "access",
+        "credential_version": credential_version(student.password_hash),
+        "exp": int(time.time()) + min(COOKIE_MAX_AGE, 8 * 3600),
+    }, JWT_SECRET, algorithm="HS256")
+    response.set_cookie(
+        COOKIE_NAME, token, max_age=min(COOKIE_MAX_AGE, 8 * 3600),
+        domain=COOKIE_DOMAIN, secure=COOKIE_SECURE, httponly=True, samesite=COOKIE_SAMESITE,
+    )
+
+
+@router.post("/student/login")
+@_rate_limit("10/minute", key_func=_get_hall_ticket_rate_limit_key)
+def student_login(request: Request, response: Response, payload: StudentLoginRequest, db: Session = Depends(get_db)):
+    ticket = payload.hall_ticket_no.strip().upper()
+    student = db.query(Student).filter(
+        func.upper(Student.hall_ticket_no) == ticket, Student.status == "approved",
+    ).with_for_update().first()
+    if not student or len(payload.password.encode()) > 72:
+        raise HTTPException(401, "Invalid hall ticket or password.")
+    if student.password_hash:
+        if payload.credential or payload.new_password or not verify_password(payload.password, student.password_hash):
+            raise HTTPException(401, "Invalid hall ticket or password.")
+    else:
+        if payload.password != ticket:
+            raise HTTPException(401, "Invalid hall ticket or password.")
+        if not student.email or not student.email.strip().lower().endswith("@gmail.com"):
+            raise HTTPException(403, "Ask your administrator to add your Gmail to the student roster.")
+        if not payload.credential and payload.new_password is None:
+            return {"requires_setup": True}
+        if not payload.credential or not payload.new_password:
+            raise HTTPException(400, "Google verification and a new password are required.")
+        validate_student_password(payload.new_password, ticket)
+        claims = verify_google_identity(payload.credential, student.email)
+        consume_google_credential(payload.credential, claims)
+        student.password_hash = hash_password(payload.new_password)
+        db.commit()
+    set_student_session(response, student)
+    return {"success": True}
+
+
+@router.post("/student/change-password")
+@_rate_limit("10/minute")
+def change_student_password(
+    request: Request, response: Response, payload: StudentPasswordChange,
+    caller: dict = Depends(require_role("student")), db: Session = Depends(get_db),
+):
+    student = db.query(Student).filter(
+        Student.id == uuid.UUID(caller["id"]), Student.status == "approved",
+    ).with_for_update().first()
+    if (not student or not student.password_hash or len(payload.password.encode()) > 72
+            or not verify_password(payload.password, student.password_hash)):
+        raise HTTPException(401, "Current password is incorrect.")
+    validate_student_password(payload.new_password, student.hall_ticket_no)
+    student.password_hash = hash_password(payload.new_password)
+    db.commit()
+    set_student_session(response, student)
+    return {"success": True}
 
 
 @router.post("/reset-password")

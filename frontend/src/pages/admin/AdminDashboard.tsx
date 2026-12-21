@@ -253,7 +253,7 @@ export const AdminDashboard: React.FC = () => {
             System overview and real-time analytics for SBIT Khammam.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2 justify-start sm:justify-end">
+        <div className="grid grid-cols-2 gap-2 max-sm:[&>*]:min-w-0 max-sm:[&>*]:whitespace-normal max-sm:[&>*]:px-2 sm:flex sm:flex-wrap sm:justify-end">
           <button
             onClick={() => setIsInsertModalOpen(true)}
             className="btn-primary"
@@ -309,7 +309,7 @@ export const AdminDashboard: React.FC = () => {
       </div>
 
       {/* Stats Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5 mb-6">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-5 mb-6">
         <div className="animate-fade-up stagger-1">
           <StatCard
             title="Total students"

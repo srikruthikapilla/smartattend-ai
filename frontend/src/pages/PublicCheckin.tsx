@@ -38,7 +38,7 @@ async function safeJson(resp: Response): Promise<any> {
 }
 
 
-export const PublicCheckin: React.FC = () => {
+export const PublicCheckin: React.FC<{ sessionToken?: string; studentTicket?: string; onMarked?: () => void }> = ({ sessionToken, studentTicket, onMarked }) => {
   const [searchParams] = useSearchParams();
   const { theme, toggleTheme } = useTheme();
 
@@ -46,7 +46,7 @@ export const PublicCheckin: React.FC = () => {
   const [mode, setMode] = useState<'checkin' | 'check_attendance'>('checkin');
 
   // Session Token from URL query param (?token=UUID)
-  const token = searchParams.get('token');
+  const token = sessionToken ?? searchParams.get('token');
 
   // Checkin Flow Steps:
   // 'validating_session' | 'hall_ticket_input' | 'first_time_enrollment' | 'location_check' | 'camera_scan' | 'verifying' | 'success' | 'error' | 'location_error'
@@ -56,7 +56,7 @@ export const PublicCheckin: React.FC = () => {
   const [geofenceData, setGeofenceData] = useState<any>(null);
 
   // Form Inputs
-  const [hallTicket, setHallTicket] = useState<string>('');
+  const [hallTicket, setHallTicket] = useState<string>(studentTicket ?? '');
   const [studentName, setStudentName] = useState<string>('');
   const [studentBranch, setStudentBranch] = useState<string>('CSE');
   const [hallTicketError, setHallTicketError] = useState<string>('');
@@ -218,6 +218,7 @@ export const PublicCheckin: React.FC = () => {
         if (data.profile?.name) setStudentName(data.profile.name);
         setVerifiedRecord(data.alreadyMarkedRecord);
         setStep('success');
+        onMarked?.();
         return;
       }
 
@@ -686,6 +687,7 @@ export const PublicCheckin: React.FC = () => {
       if (resp.ok && data.success) {
         setVerifiedRecord(data.record);
         setStep('success');
+        onMarked?.();
         confetti({
           particleCount: 80,
           spread: 60,
@@ -748,10 +750,10 @@ export const PublicCheckin: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white transition-colors flex flex-col items-center justify-between p-3.5 sm:p-6 lg:p-8 w-full max-w-full overflow-x-hidden box-border">
+    <div className={sessionToken ? 'w-full min-w-0' : 'min-h-[100dvh] bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white transition-colors flex flex-col items-center justify-between p-3.5 sm:p-6 lg:p-8 w-full max-w-full box-border'}>
       
       {/* Header Bar */}
-      <header className="w-full max-w-xl flex items-center justify-between pb-4 sm:pb-6 gap-2">
+      {!sessionToken && <header className="w-full max-w-xl flex items-center justify-between pb-4 sm:pb-6 gap-2">
         <div className="flex items-center gap-3.5 min-w-0">
           <img
             src="/assets/logos/logo.png"
@@ -783,13 +785,13 @@ export const PublicCheckin: React.FC = () => {
         >
           {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-600" />}
         </button>
-      </header>
+      </header>}
 
       {/* Main Card Container */}
-      <main className="w-full max-w-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-7 shadow-xl relative z-10 transition-all">
+      <section className={sessionToken ? 'min-w-0 w-full' : 'w-full max-w-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 sm:p-7 shadow-xl relative z-10 transition-all'}>
         
         {/* Navigation Tabs */}
-        <div className="grid grid-cols-2 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-2xl border border-slate-200 dark:border-slate-700/60 mb-6 text-xs font-bold font-heading">
+        {!sessionToken && <div className="grid grid-cols-2 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-2xl border border-slate-200 dark:border-slate-700/60 mb-6 text-xs font-bold font-heading">
           <button
             type="button"
             onClick={() => setMode('checkin')}
@@ -817,6 +819,7 @@ export const PublicCheckin: React.FC = () => {
           </button>
         </div>
 
+        }
         {/* ════════ MODE 1: FAST CHECK-IN ════════ */}
         {mode === 'checkin' && (
           <div className="space-y-6">
@@ -864,6 +867,7 @@ export const PublicCheckin: React.FC = () => {
                     <input
                       type="text"
                       value={hallTicket}
+                      readOnly={Boolean(studentTicket)}
                       onChange={(e) => {
                         setHallTicket(e.target.value.toUpperCase());
                         setHallTicketError('');
@@ -921,7 +925,7 @@ export const PublicCheckin: React.FC = () => {
                     {/* Face ID Scanner Viewport */}
                     <div className="relative flex flex-col items-center">
                       {/* Camera + animated oval overlay */}
-                      <div className="relative w-[260px] h-[320px] mx-auto">
+                      <div className="relative w-full max-w-[260px] aspect-[13/16] mx-auto">
 
                         {/* Hidden webcam - powers the scanning but not shown directly */}
                         <div className="absolute inset-0 rounded-[48px] overflow-hidden">
@@ -1758,12 +1762,12 @@ export const PublicCheckin: React.FC = () => {
           </div>
         )}
 
-      </main>
+      </section>
 
       {/* Footer */}
-      <footer className="w-full max-w-xl text-center py-4 text-[11px] text-slate-400 font-medium">
+      {!sessionToken && <footer className="w-full max-w-xl text-center py-4 text-[11px] text-slate-400 font-medium">
         Smart Attend • SBIT Institution Attendance System
-      </footer>
+      </footer>}
 
     </div>
   );

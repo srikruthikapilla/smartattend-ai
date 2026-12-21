@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS faculty (
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS students (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    password_hash VARCHAR(255),
     hall_ticket_no VARCHAR(50) UNIQUE NOT NULL,
     name VARCHAR(255) NOT NULL,
     email VARCHAR(255) UNIQUE NOT NULL,

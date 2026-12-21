@@ -45,7 +45,7 @@ export const StatCard: React.FC<StatCardProps> = ({
 
   return (
     <div className={`card-premium group ${className}`}>
-      <div className="card-premium-inner flex flex-col justify-between min-h-[120px]">
+      <div className="card-premium-inner flex min-w-0 flex-col justify-between min-h-[120px] max-sm:!p-3">
         <div className="flex justify-between items-start mb-4">
           <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider leading-tight">
             {title}

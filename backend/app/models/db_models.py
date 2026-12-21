@@ -96,6 +96,8 @@ class Faculty(Base):
 class Student(Base):
     __tablename__ = "students"
 
+    password_hash = Column(String(255), nullable=True)
+
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     hall_ticket_no = Column(String(50), unique=True, nullable=False)
     name = Column(String(255), nullable=False)
