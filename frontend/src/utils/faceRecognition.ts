@@ -7,7 +7,7 @@ let modelsLoaded = false;
 let modelLoad: Promise<boolean> | null = null;
 
 export function loadFaceApiModels(): Promise<boolean> {
-  if (!modelLoad) modelLoad = loadModelsOnce().then(loaded => {
+  if (!modelLoad) modelLoad = loadModelsOnce().catch(() => false).then(loaded => {
     if (!loaded) modelLoad = null;
     return loaded;
   });

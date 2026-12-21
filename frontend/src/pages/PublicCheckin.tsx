@@ -83,6 +83,8 @@ export const PublicCheckin: React.FC = () => {
   // Camera & Face AI State
   const webcamRef = useRef<Webcam>(null);
   const [isModelLoading, setIsModelLoading] = useState<boolean>(true);
+  const [modelLoadFailed, setModelLoadFailed] = useState(false);
+  const [modelLoadAttempt, setModelLoadAttempt] = useState(0);
   const [livenessStatus, setLivenessStatus] = useState<string>('Position your face inside the frame');
   const [blinkDetected, setBlinkDetected] = useState<boolean>(false);
   const [blinkProgress, setBlinkProgress] = useState<number>(0);
@@ -164,23 +166,30 @@ export const PublicCheckin: React.FC = () => {
     validateToken();
   }, [token]);
 
-  // 2. Load Face Models (Local /models first)
+  // Preload while the student completes the steps before the camera.
   useEffect(() => {
-    async function loadModels() {
-      try {
-        const loaded = await loadFaceApiModels();
-        if (!loaded) {
-          setEnrollFaceError('Face AI models did not load. Check that /models is available and try again.');
-        }
-      } catch (err) {
-        console.warn('Face models load fallback:', err);
-        setEnrollFaceError('Face AI models could not be loaded. Try again after refreshing the page.');
-      } finally {
-        setIsModelLoading(false);
-      }
-    }
-    loadModels();
-  }, []);
+    let active = true;
+    setIsModelLoading(true);
+    setModelLoadFailed(false);
+    void loadFaceApiModels().catch(() => false).then(loaded => {
+      if (!active) return;
+      setModelLoadFailed(!loaded);
+      setIsModelLoading(false);
+    });
+    return () => { active = false; };
+  }, [modelLoadAttempt]);
+
+  const modelStatus = isModelLoading ? (
+    <p role="status" className="text-sm">Downloading face recognition models. This may take a moment on mobile data.</p>
+  ) : modelLoadFailed ? (
+    <div className="space-y-2">
+      <p role="alert" className="text-sm text-rose-600">Face recognition models could not load. Check your connection and retry.</p>
+      <button type="button" className="btn-outline" onClick={() => {
+        setIsModelLoading(true);
+        setModelLoadAttempt(attempt => attempt + 1);
+      }}>Retry model download</button>
+    </div>
+  ) : null;
 
   // 3. Hall Ticket Submit & First-Time Status Lookup
   const handleHallTicketSubmit = async (e: React.FormEvent) => {
@@ -192,8 +201,6 @@ export const PublicCheckin: React.FC = () => {
       return;
     }
 
-    if (enrollFaceError) { setHallTicketError(enrollFaceError); return; }
-    if (isModelLoading) { setHallTicketError('Face models are still loading. Please wait a moment.'); return; }
     setHallTicketError('');
     setHallTicket(formatted);
     resetAllCheckinState();
@@ -299,7 +306,7 @@ export const PublicCheckin: React.FC = () => {
   useEffect(() => {
     if (step !== 'first_time_enrollment' || enrollStep !== 'face') return;
     if (enrollmentStartedRef.current) return;
-    if (isModelLoading) return;
+    if (isModelLoading || modelLoadFailed) return;
     if (!isEnrollmentCameraReady) return;
     if (enrollFaceError) return;
 
@@ -374,7 +381,7 @@ export const PublicCheckin: React.FC = () => {
 
     startEnrollment();
     return () => { controller.abort(); enrollmentStartedRef.current = false; };
-  }, [step, enrollStep, isModelLoading, isEnrollmentCameraReady, enrollFaceError]);
+  }, [step, enrollStep, isModelLoading, modelLoadFailed, isEnrollmentCameraReady, enrollFaceError]);
 
   // 4b. Manual retry button
   const handleRetryFaceEnrollment = () => {
@@ -472,7 +479,7 @@ export const PublicCheckin: React.FC = () => {
 
   // 7. Real-Time Camera, Eye Blink Liveness & Live Face Matching Loop
   useEffect(() => {
-    if (step !== 'camera_scan' || isModelLoading || enrollFaceError) return;
+    if (step !== 'camera_scan' || isModelLoading || modelLoadFailed || enrollFaceError) return;
 
     const detector = blinkDetectorRef.current;
     detector.reset();
@@ -594,7 +601,7 @@ export const PublicCheckin: React.FC = () => {
     }, 75);
 
     return () => { cancelled = true; clearInterval(interval); };
-  }, [step, isModelLoading, enrolledFaceDescriptor, enrollFaceError]);
+  }, [step, isModelLoading, modelLoadFailed, enrolledFaceDescriptor, enrollFaceError]);
 
   // 8. Submit Final Attendance Verification
   const handleFinalVerification = async (
@@ -1102,13 +1109,7 @@ export const PublicCheckin: React.FC = () => {
                       </div>
                     )}
 
-                    {/* Loading models */}
-                    {isModelLoading && (
-                      <div className="flex items-center justify-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                        <span>Loading face recognition models...</span>
-                      </div>
-                    )}
+                    {modelStatus}
                   </div>
                 )}
 
@@ -1193,6 +1194,7 @@ export const PublicCheckin: React.FC = () => {
             {/* STEP 4 & 5: PROFESSIONAL FACE RECOGNITION SCAN */}
             {step === 'camera_scan' && (
               <div className="space-y-4 text-center">
+                {modelStatus}
                 
                 {/* Student Info & Liveness Checklist Bar */}
                 <div className="flex items-center justify-center gap-2 flex-wrap text-xs">
