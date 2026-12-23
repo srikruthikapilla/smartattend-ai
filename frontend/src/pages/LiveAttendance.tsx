@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import io from 'socket.io-client';
 import {
-  Radio, Users, ShieldCheck, Clock, MapPin, Eye, Fingerprint,
-  Sparkles, CheckCircle2, Search, ArrowUpRight, UserCheck, RefreshCw, UserX
+  Radio, Users, Clock, MapPin, Eye, Fingerprint,
+  Sparkles, Search, UserCheck, RefreshCw, X
 } from 'lucide-react';
 import { StudentAttendanceLookupModal } from '../components/attendance/StudentAttendanceLookupModal';
 
@@ -128,8 +128,8 @@ export const LiveAttendance: React.FC = () => {
       case 'biometric_fallback':
       case 'biometric_platform':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
-            <Fingerprint className="w-3.5 h-3.5 text-indigo-500" />
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-accent-muted text-accent-dark dark:text-accent-light border border-accent/20">
+            <Fingerprint className="w-3.5 h-3.5 text-accent" />
             <span>Biometrics</span>
           </span>
         );
@@ -142,15 +142,15 @@ export const LiveAttendance: React.FC = () => {
         );
       case 'qr_gps':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-cyan-50 dark:bg-cyan-950/40 text-cyan-700 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-800">
-            <MapPin className="w-3.5 h-3.5 text-cyan-500" />
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-accent-muted text-accent-dark dark:text-accent-light border border-accent/20">
+            <MapPin className="w-3.5 h-3.5 text-accent" />
             <span>QR + GPS</span>
           </span>
         );
       default:
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
-            <Sparkles className="w-3.5 h-3.5 text-purple-500" />
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-accent-muted text-accent-dark dark:text-accent-light border border-accent/20">
+            <Sparkles className="w-3.5 h-3.5 text-accent" />
             <span>Face AI (128-D)</span>
           </span>
         );
@@ -235,14 +235,24 @@ export const LiveAttendance: React.FC = () => {
           </div>
 
           <div className="relative w-full sm:w-64">
-            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Filter by name, hall ticket..."
-              className="input-premium pl-10 pr-3 py-1.5 text-xs"
+              className="input-premium pl-10 pr-8 py-2 min-h-[40px] text-xs"
             />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </div>
 
@@ -282,7 +292,7 @@ export const LiveAttendance: React.FC = () => {
                       <td className="p-4">
                         <div
                           onClick={() => setSelectedStudentHt(rec.hallTicket)}
-                          className="font-bold text-slate-900 dark:text-white flex items-center gap-2 cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 transition"
+                          className="font-bold text-slate-900 dark:text-white flex items-center gap-2 cursor-pointer hover:text-accent transition"
                           title="Click to view full student report"
                         >
                           {rec.isNew && (

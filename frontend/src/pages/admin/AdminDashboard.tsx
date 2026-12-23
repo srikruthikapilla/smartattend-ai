@@ -11,6 +11,8 @@ import { LeafletMap } from '../../components/gps/LeafletMap';
 import { StudentAttendanceLookupModal } from '../../components/attendance/StudentAttendanceLookupModal';
 import { AdminModal } from '../../components/admin/AdminModal';
 import { StatCard } from '../../components/common/StatCard';
+import { AttendanceCalendar } from '../../components/common/AttendanceCalendar';
+import { useStaffCalendar } from '../../utils/useStaffCalendar';
 import { UserProfile } from '../../types/auth';
 import { AttendanceRecord } from '../../types/attendance';
 import { normalizeAcademicValue } from '../../utils/academicGrouping';
@@ -25,6 +27,13 @@ import { Link } from 'react-router-dom';
 export const AdminDashboard: React.FC = () => {
   const { users, currentUser, pendingStudents, updateStudentStatus, deleteUser, bulkDeleteUsers, refreshUsers } = useAuth();
   const { activeSession, attendanceRecords, geofence } = useAttendance();
+  const {
+    selectedDate,
+    setSelectedDate,
+    setActiveMonth,
+    dayCounts: calendarDayCounts,
+    dateRecords,
+  } = useStaffCalendar(attendanceRecords);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [facultySearch, setFacultySearch] = useState('');
@@ -47,9 +56,11 @@ export const AdminDashboard: React.FC = () => {
   const totalStudents = users.filter(u => u.role === 'student' && u.status === 'approved').length;
   const totalFaculty = users.filter(u => u.role === 'faculty').length;
 
-  const activeRecords = activeSession
-    ? attendanceRecords.filter(r => r.sessionId === activeSession.sessionId)
-    : attendanceRecords;
+  const activeRecords = dateRecords !== null
+    ? dateRecords
+    : activeSession
+      ? attendanceRecords.filter(r => r.sessionId === activeSession.sessionId)
+      : attendanceRecords;
 
   const presentCount = activeRecords.filter(r => r.status === 'present').length;
   const lateCount = activeRecords.filter(r => r.status === 'late').length;
@@ -349,6 +360,18 @@ export const AdminDashboard: React.FC = () => {
         </div>
       </div>
 
+      {/* Daily Attendance Calendar (Count of people present per day) */}
+      <div className="mb-6">
+        <AttendanceCalendar
+          mode="staff"
+          title="Attendance Calendar"
+          selectedDate={selectedDate}
+          onSelectDate={setSelectedDate}
+          staffDayCounts={calendarDayCounts}
+          onMonthChange={setActiveMonth}
+        />
+      </div>
+
       {/* Complex Layout: Analytics + Geofencing */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
 
@@ -517,6 +540,9 @@ export const AdminDashboard: React.FC = () => {
           defaultBranch="ALL"
           defaultSection="ALL"
           showSectionFilter={true}
+          selectedDate={selectedDate}
+          onClearDate={() => setSelectedDate(null)}
+          recordsOverride={dateRecords || undefined}
         />
       </div>
 
@@ -586,14 +612,24 @@ export const AdminDashboard: React.FC = () => {
           {/* Filter & Search Bar */}
           <div className="p-3 border-b border-slate-200 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white dark:bg-surface-base">
             <div className="relative w-full md:w-72">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
               <input
                 type="text"
                 value={studentSearch}
                 onChange={(e) => setStudentSearch(e.target.value)}
                 placeholder="Search by Name, Hall Ticket, Email..."
-                className="pl-9 pr-4 py-1.5 text-xs bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-slate-900 dark:focus:ring-white focus:bg-white dark:focus:bg-slate-700 w-full text-slate-900 dark:text-white placeholder-slate-400 transition-all"
+                className="pl-9 pr-8 py-2 min-h-[40px] text-xs bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-accent focus:bg-white dark:focus:bg-slate-700 w-full text-slate-900 dark:text-white placeholder-slate-400 transition-all outline-none"
               />
+              {studentSearch && (
+                <button
+                  type="button"
+                  onClick={() => setStudentSearch('')}
+                  aria-label="Clear student search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
 
             <div className="flex items-center gap-2 flex-wrap text-xs">
@@ -726,7 +762,7 @@ export const AdminDashboard: React.FC = () => {
                           {normalizeAcademicValue(student.branch) || 'Unassigned'}
                         </td>
                         <td className="p-3">
-                          <span className="inline-flex px-2 py-1 rounded-md bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-900 font-semibold">
+                          <span className="inline-flex px-2 py-1 rounded-md bg-accent-muted text-accent-dark dark:text-accent-light border border-accent/20 font-semibold">
                             {normalizeAcademicValue(student.section) ? `Section ${normalizeAcademicValue(student.section)}` : 'Unassigned'}
                           </span>
                         </td>
@@ -816,14 +852,24 @@ export const AdminDashboard: React.FC = () => {
           <h3 className="text-lg font-semibold text-slate-900 dark:text-white">Faculty Management</h3>
           <div className="flex items-center gap-2.5 w-full sm:w-auto">
             <div className="relative w-full sm:w-64">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
               <input
                 type="text"
                 value={facultySearch}
                 onChange={(e) => setFacultySearch(e.target.value)}
-                className="pl-9 pr-4 py-1.5 text-sm bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-slate-900 dark:focus:ring-white focus:bg-white dark:focus:bg-slate-700 w-full transition-all text-slate-900 dark:text-white placeholder-slate-400"
+                className="pl-9 pr-8 py-2 min-h-[40px] text-sm bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-accent focus:bg-white dark:focus:bg-slate-700 w-full transition-all text-slate-900 dark:text-white placeholder-slate-400 outline-none"
                 placeholder="Search faculty..."
               />
+              {facultySearch && (
+                <button
+                  type="button"
+                  onClick={() => setFacultySearch('')}
+                  aria-label="Clear faculty search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
             <button
               onClick={() => {
@@ -938,15 +984,15 @@ export const AdminDashboard: React.FC = () => {
         <div className="card-premium-inner !p-0 overflow-hidden">
         <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <ShieldCheck className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+            <ShieldCheck className="w-5 h-5 text-accent" />
             <h3 className="text-lg font-semibold text-slate-900 dark:text-white">System Administrators</h3>
-            <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-900/40">
+            <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-accent-muted text-accent-dark dark:text-accent-light border border-accent/20">
               {users.filter(u => u.role === 'admin').length} Active
             </span>
           </div>
           <button
             onClick={() => setIsAdminModalOpen(true)}
-            className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center gap-1.5 transition shrink-0 shadow-xs"
+            className="btn-primary shrink-0"
             title="Add new administrator or manage accounts"
           >
             <Plus className="w-3.5 h-3.5" />
@@ -972,13 +1018,13 @@ export const AdminDashboard: React.FC = () => {
                 return (
                   <tr key={adm.uid} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
                     <td className="p-4 flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-full bg-indigo-600 text-white font-bold flex items-center justify-center text-[11px]">
+                      <div className="w-8 h-8 rounded-full bg-accent text-white font-bold flex items-center justify-center text-[11px]">
                         {(adm.name || 'A').substring(0, 2).toUpperCase()}
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="font-medium text-slate-900 dark:text-white">{adm.name}</span>
                         {isCurrent && (
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400">
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-accent-muted text-accent-dark dark:text-accent-light">
                             Current
                           </span>
                         )}
@@ -994,7 +1040,7 @@ export const AdminDashboard: React.FC = () => {
                     </td>
 
                     <td className="p-4">
-                      <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-bold bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800">
+                      <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-bold bg-accent-muted text-accent-dark dark:text-accent-light border border-accent/20">
                         Super Administrator
                       </span>
                     </td>

@@ -7,18 +7,28 @@ import { InsertStudentModal } from '../../components/admin/InsertStudentModal';
 import { EditSessionModal } from '../../components/attendance/EditSessionModal';
 import { LiveAttendanceRoster } from '../../components/attendance/LiveAttendanceRoster';
 import { StudentAttendanceLookupModal } from '../../components/attendance/StudentAttendanceLookupModal';
+import { AttendanceCalendar } from '../../components/common/AttendanceCalendar';
+import { useStaffCalendar } from '../../utils/useStaffCalendar';
 import {
   PlusCircle, StopCircle, FileSpreadsheet, Edit3, UserCheck
 } from 'lucide-react';
 
 export const FacultyDashboard: React.FC = () => {
-  const { currentUser, approvedStudents } = useAuth();
+  const { currentUser } = useAuth();
   const {
     activeSession,
+    attendanceRecords,
     endSession,
     startSession,
-    geofence,
   } = useAttendance();
+
+  const {
+    selectedDate,
+    setSelectedDate,
+    setActiveMonth,
+    dayCounts,
+    dateRecords,
+  } = useStaffCalendar(attendanceRecords);
 
   const [isInsertModalOpen, setIsInsertModalOpen] = useState(false);
   const [isEditSessionModalOpen, setIsEditSessionModalOpen] = useState(false);
@@ -135,6 +145,16 @@ export const FacultyDashboard: React.FC = () => {
         </div>
       </div>
 
+      {/* ── Daily Attendance Calendar (present count per day) ── */}
+      <AttendanceCalendar
+        mode="staff"
+        title="Attendance Calendar"
+        selectedDate={selectedDate}
+        onSelectDate={setSelectedDate}
+        staffDayCounts={dayCounts}
+        onMonthChange={setActiveMonth}
+      />
+
       {/* ── Active Session Controls & Dynamic QR Grid ── */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
 
@@ -238,6 +258,9 @@ export const FacultyDashboard: React.FC = () => {
             defaultBranch={activeSession?.branch || currentUser?.assignedBranch || "CSE"}
             defaultSection={activeSession?.section || "A"}
             showSectionFilter={true}
+            selectedDate={selectedDate}
+            onClearDate={() => setSelectedDate(null)}
+            recordsOverride={dateRecords || undefined}
           />
         </div>
 

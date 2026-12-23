@@ -3,7 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { UserProfile } from '../../types/auth';
 import { Modal } from '../../components/common/Modal';
 import { InsertStudentModal } from '../../components/admin/InsertStudentModal';
-import { UserCheck, CheckCircle2, XCircle, Edit, Ban, Search, ShieldAlert, GraduationCap, Smartphone, RefreshCw, Trash2, Mail, Sparkles, UserPlus, FileSpreadsheet } from 'lucide-react';
+import { UserCheck, CheckCircle2, Edit, Ban, Search, Smartphone, RefreshCw, Trash2, Sparkles, UserPlus, X } from 'lucide-react';
 
 export const StudentApprovals: React.FC = () => {
   const { users, updateStudentStatus, updateUser, deleteUser, resetTrustedDevice } = useAuth();
@@ -128,14 +128,24 @@ export const StudentApprovals: React.FC = () => {
           </div>
 
           <div className="relative w-full sm:w-80">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search Student, Hall Ticket, Branch, Email..."
-              className="input-premium pl-10 pr-4 py-2 text-xs"
+              className="input-premium pl-10 pr-8 py-2 min-h-[40px] text-xs"
             />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </div>
 
@@ -198,7 +208,7 @@ export const StudentApprovals: React.FC = () => {
                     <td className="py-3 px-4">
                       {student.trustedDeviceId ? (
                         <div className="flex items-center gap-1.5 font-mono text-[11px] text-slate-600 dark:text-slate-300">
-                          <Smartphone className="w-3.5 h-3.5 text-indigo-500 flex-shrink-0" />
+                          <Smartphone className="w-3.5 h-3.5 text-accent flex-shrink-0" />
                           <span className="truncate max-w-[120px]" title={student.trustedDeviceId}>
                             {student.trustedDeviceId}
                           </span>
@@ -246,7 +256,7 @@ export const StudentApprovals: React.FC = () => {
                         {student.trustedDeviceId && (
                           <button
                             onClick={() => handleResetDevice(student)}
-                            className="p-1.5 rounded bg-slate-100 dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 hover:bg-slate-200 transition"
+                            className="p-1.5 rounded bg-slate-100 dark:bg-slate-800 text-accent hover:bg-slate-200 transition"
                             title="Reset Trusted Device Binding"
                           >
                             <RefreshCw className="w-3.5 h-3.5" />

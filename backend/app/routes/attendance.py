@@ -123,6 +123,63 @@ def get_all_attendance_records(
     }
 
 
+@router.get("/calendar")
+def get_attendance_calendar_summary(
+    month: Optional[str] = None,
+    current_user: Dict[str, Any] = Depends(require_role(["admin", "faculty"])),
+    db: Session = Depends(get_db)
+):
+    """
+    Returns daily attendance counts (present, late, absent, total) grouped by YYYY-MM-DD
+    for the requested month (default: current month UTC). Used by Admin & Faculty calendars.
+    """
+    now = datetime.now(timezone.utc)
+    if month:
+        try:
+            year_str, month_str = month.split("-")
+            year_i, month_i = int(year_str), int(month_str)
+            if not (1 <= month_i <= 12):
+                raise ValueError("Invalid month")
+        except Exception:
+            raise HTTPException(status_code=400, detail="Invalid month format. Expected YYYY-MM.")
+    else:
+        year_i, month_i = now.year, now.month
+
+    start_dt = datetime(year_i, month_i, 1, 0, 0, 0, tzinfo=timezone.utc)
+    if month_i == 12:
+        end_dt = datetime(year_i + 1, 1, 1, 0, 0, 0, tzinfo=timezone.utc)
+    else:
+        end_dt = datetime(year_i, month_i + 1, 1, 0, 0, 0, tzinfo=timezone.utc)
+
+    records = (
+        db.query(AttendanceRecord)
+        .filter(AttendanceRecord.marked_at >= start_dt)
+        .filter(AttendanceRecord.marked_at < end_dt)
+        .all()
+    )
+
+    days: Dict[str, Dict[str, int]] = {}
+    for r in records:
+        if not r.marked_at:
+            continue
+        date_key = r.marked_at.strftime("%Y-%m-%d")
+        bucket = days.setdefault(date_key, {"present": 0, "late": 0, "absent": 0, "total": 0})
+        st = (r.status or "present").lower()
+        if st == "present":
+            bucket["present"] += 1
+        elif st == "late":
+            bucket["late"] += 1
+        elif st == "absent":
+            bucket["absent"] += 1
+        bucket["total"] += 1
+
+    return {
+        "success": True,
+        "month": f"{year_i:04d}-{month_i:02d}",
+        "days": days
+    }
+
+
 @router.get("/date/{target_date}")
 def get_attendance_by_date(
     target_date: str,

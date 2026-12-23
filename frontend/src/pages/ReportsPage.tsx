@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useAttendance } from '../context/AttendanceContext';
 import { generateAttendancePDF } from '../utils/pdfGenerator';
 import { exportAttendanceToExcel, exportAttendanceToCSV } from '../utils/excelGenerator';
-import { FileSpreadsheet, FileText, Download, Search, RotateCcw, Users } from 'lucide-react';
+import { FileSpreadsheet, FileText, Download, Search, RotateCcw, Users, X } from 'lucide-react';
 import { getAcademicGroups, normalizeAcademicValue } from '../utils/academicGrouping';
 
 export const ReportsPage: React.FC = () => {
@@ -114,14 +114,24 @@ export const ReportsPage: React.FC = () => {
         <div>
           <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">Search Keyword</label>
           <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search Student, Hall Ticket, Session..."
-              className="input-premium pl-10 pr-3 text-xs"
+              className="input-premium pl-10 pr-8 min-h-[40px] text-xs"
             />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </div>
 
@@ -230,7 +240,7 @@ export const ReportsPage: React.FC = () => {
                     <td className="py-3 px-4 font-semibold text-slate-900 dark:text-white">{rec.studentName}</td>
                     <td className="py-3 px-4 font-mono text-teal-600 dark:text-teal-400">{rec.hallTicketNo}</td>
                     <td className="py-3 px-4"><span className="inline-flex px-2 py-1 rounded-md bg-slate-100 dark:bg-slate-800 font-semibold">{normalizeAcademicValue(rec.branch) || 'Unassigned'}</span></td>
-                    <td className="py-3 px-4"><span className="inline-flex px-2 py-1 rounded-md bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 font-semibold">{normalizeAcademicValue(rec.section) ? `Section ${normalizeAcademicValue(rec.section)}` : 'Unassigned'}</span></td>
+                    <td className="py-3 px-4"><span className="inline-flex px-2 py-1 rounded-md bg-accent-muted text-accent-dark dark:text-accent-light font-semibold">{normalizeAcademicValue(rec.section) ? `Section ${normalizeAcademicValue(rec.section)}` : 'Unassigned'}</span></td>
                     <td className="py-3 px-4">{rec.sessionTitle || `${rec.branch} Session`}</td>
                     <td className="py-3 px-4 text-slate-500 dark:text-slate-400">{rec.facultyName || 'Faculty'}</td>
                     <td className="py-3 px-4 font-mono text-[11px]">

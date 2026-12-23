@@ -455,12 +455,22 @@ def get_student_attendance_history(hall_ticket: str, db: Session = Depends(get_d
     except Exception as e:
         logger.warning(f"PostgreSQL query note: {e}")
 
-    # 3. Total sessions conducted count (from attendance_sessions)
+    # 3. Total sessions conducted count and distinct conducted dates (from attendance_sessions)
     total_sessions_conducted = 0
+    conducted_dates_set = set()
     try:
         total_sessions_conducted = db.query(func.count(AttendanceSession.id)).scalar() or 0
+        session_starts = db.query(AttendanceSession.start_time).all()
+        for (st,) in session_starts:
+            if st:
+                conducted_dates_set.add(st.strftime("%Y-%m-%d"))
     except Exception:
         pass
+
+    for r in student_records:
+        ma = r.get("marked_at")
+        if ma and isinstance(ma, str) and len(ma) >= 10:
+            conducted_dates_set.add(ma[:10])
 
     total_sessions_conducted = max(total_sessions_conducted, len(student_records))
     attended_count = len([r for r in student_records if r.get("status") in ["present", "late"]])
@@ -498,6 +508,7 @@ def get_student_attendance_history(hall_ticket: str, db: Session = Depends(get_d
         "attendancePercentage": attendance_percentage,
         "complianceStatus": compliance_status,
         "complianceLabel": compliance_label,
+        "conductedDates": sorted(conducted_dates_set),
         "records": student_records
     }
 

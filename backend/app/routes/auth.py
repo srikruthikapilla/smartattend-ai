@@ -914,6 +914,7 @@ def consume_google_credential(credential: str, claims: dict) -> None:
 class StudentLoginRequest(BaseModel):
     hall_ticket_no: str = Field(min_length=9, max_length=10)
     password: str = Field(min_length=1, max_length=72)
+    email: str | None = Field(default=None, max_length=255)
     credential: str | None = Field(default=None, max_length=8192)
     new_password: str | None = Field(default=None, max_length=72)
 
@@ -959,15 +960,25 @@ def student_login(request: Request, response: Response, payload: StudentLoginReq
     else:
         if payload.password != ticket:
             raise HTTPException(401, "Invalid hall ticket or password.")
-        if not student.email or not student.email.strip().lower().endswith("@gmail.com"):
-            raise HTTPException(403, "Ask your administrator to add your Gmail to the student roster.")
         if not payload.credential and payload.new_password is None:
-            return {"requires_setup": True}
+            current_email = student.email.strip().lower() if student.email and student.email.strip().lower().endswith("@gmail.com") else ""
+            return {"requires_setup": True, "email": current_email}
         if not payload.credential or not payload.new_password:
             raise HTTPException(400, "Google verification and a new password are required.")
+        expected_email = (payload.email or student.email or "").strip().lower()
+        if not expected_email or not expected_email.endswith("@gmail.com"):
+            raise HTTPException(400, "Please enter a valid @gmail.com address to verify.")
         validate_student_password(payload.new_password, ticket)
-        claims = verify_google_identity(payload.credential, student.email)
+        claims = verify_google_identity(payload.credential, expected_email)
         consume_google_credential(payload.credential, claims)
+        if expected_email != (student.email or "").strip().lower():
+            duplicate = db.query(Student).filter(
+                func.lower(Student.email) == expected_email,
+                Student.id != student.id,
+            ).first()
+            if duplicate:
+                raise HTTPException(409, "This Gmail address is already linked to another student account.")
+            student.email = expected_email
         student.password_hash = hash_password(payload.new_password)
         db.commit()
     set_student_session(response, student)

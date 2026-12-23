@@ -1,37 +1,51 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useAttendance } from '../../context/AttendanceContext';
+import { AttendanceRecord } from '../../types/attendance';
 import {
-  Users, CheckCircle2, XCircle, Clock, Search, Filter,
-  Download, RefreshCw, CheckCheck, RotateCcw, ScanFace,
-  Smartphone, ShieldCheck, AlertTriangle, Sparkles, UserCheck, Eye,
-  GraduationCap, ChevronDown, Check, UserX, Activity, ArrowUpRight,
-  TrendingUp, Calendar, Layers
+  Users, CheckCircle2, XCircle, Clock, Search,
+  Download, RefreshCw, ScanFace,
+  ShieldCheck, UserCheck, ArrowUpRight, X, CalendarDays
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { StudentAttendanceLookupModal } from './StudentAttendanceLookupModal';
+import { formatReadableDate, toDateKey } from '../common/AttendanceCalendar';
 
 interface LiveAttendanceRosterProps {
   title?: string;
   defaultBranch?: string;
   defaultSection?: string;
   showSectionFilter?: boolean;
+  selectedDate?: string | null;
+  onClearDate?: () => void;
+  recordsOverride?: AttendanceRecord[];
 }
 
 export const LiveAttendanceRoster: React.FC<LiveAttendanceRosterProps> = ({
   title = "Live Student Attendance Roster",
   defaultBranch = "ALL",
   defaultSection = "ALL",
-  showSectionFilter = true
+  showSectionFilter = true,
+  selectedDate = null,
+  onClearDate,
+  recordsOverride,
 }) => {
   const { users, approvedStudents } = useAuth();
   const {
-    activeSession,
     attendanceRecords,
     toggleAttendance,
     bulkMarkAttendance,
     refreshLiveAttendance
   } = useAttendance();
+
+  const sourceRecords = useMemo(() => {
+    if (recordsOverride) return recordsOverride;
+    if (!selectedDate) return attendanceRecords;
+    return attendanceRecords.filter(r => {
+      if (!r.markedAt) return false;
+      return toDateKey(new Date(r.markedAt)) === selectedDate;
+    });
+  }, [attendanceRecords, recordsOverride, selectedDate]);
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'PRESENT' | 'ABSENT' | 'LATE'>('ALL');
@@ -67,8 +81,8 @@ export const LiveAttendanceRoster: React.FC<LiveAttendanceRosterProps> = ({
       if (sHt) accountedHt.add(sHt);
       if (sUid) accountedUid.add(sUid);
 
-      // Find matching attendance record for the active session (or most recent record)
-      const record = attendanceRecords.find(r => {
+      // Find matching attendance record for the active session or selected date
+      const record = sourceRecords.find(r => {
         const rHt = (r.hallTicketNo || '').trim().toUpperCase();
         const rId = (r.studentId || '').trim();
         const rName = (r.studentName || '').trim().toLowerCase();
@@ -90,8 +104,8 @@ export const LiveAttendanceRoster: React.FC<LiveAttendanceRosterProps> = ({
       };
     });
 
-    // Also include any students in attendanceRecords not already in enrolledStudents
-    attendanceRecords.forEach(record => {
+    // Also include any students in sourceRecords not already in enrolledStudents
+    sourceRecords.forEach(record => {
       const rHt = (record.hallTicketNo || '').trim().toUpperCase();
       const rId = (record.studentId || '').trim();
 
@@ -125,7 +139,7 @@ export const LiveAttendanceRoster: React.FC<LiveAttendanceRosterProps> = ({
     });
 
     return rows;
-  }, [enrolledStudents, attendanceRecords]);
+  }, [enrolledStudents, sourceRecords]);
 
   // Extract unique branches and sections available among all students and records
   const availableBranches = useMemo(() => {
@@ -266,9 +280,29 @@ export const LiveAttendanceRoster: React.FC<LiveAttendanceRosterProps> = ({
               <Users className="w-5 h-5" />
             </div>
             <div>
-
+              <h3 className="text-base font-bold text-slate-900 dark:text-white font-heading flex items-center gap-2 flex-wrap">
+                <span>{title}</span>
+                {selectedDate && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-accent-muted text-accent text-[10px] font-mono font-bold">
+                    <CalendarDays className="w-3 h-3" />
+                    {formatReadableDate(selectedDate)}
+                    {onClearDate && (
+                      <button
+                        type="button"
+                        onClick={onClearDate}
+                        className="ml-0.5 hover:text-rose-500"
+                        aria-label="Clear date filter"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </span>
+                )}
+              </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Real-time student check-in status with instant inline attendance editing & verification auditing.
+                {selectedDate
+                  ? `Showing attendance snapshot for ${formatReadableDate(selectedDate)}.`
+                  : 'Real-time student check-in status with instant inline attendance editing.'}
               </p>
             </div>
           </div>
@@ -499,14 +533,24 @@ export const LiveAttendanceRoster: React.FC<LiveAttendanceRosterProps> = ({
             )}
 
             <div className="relative w-full sm:w-64">
-              <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search student or roll no..."
-                className="w-full pl-9 pr-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:ring-2 focus:ring-teal-500 shadow-2xs transition"
+                className="w-full min-h-[40px] pl-9 pr-8 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:ring-2 focus:ring-accent shadow-2xs transition"
               />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
           </div>
 
@@ -549,16 +593,12 @@ export const LiveAttendanceRoster: React.FC<LiveAttendanceRosterProps> = ({
                 const isLate = status === 'late';
                 const isAbsent = status === 'absent';
 
-                // Initial monogram background styling
-                const avatarGradients = [
-                  'from-blue-600 to-indigo-600',
-                  'from-teal-600 to-emerald-600',
-                  'from-purple-600 to-pink-600',
-                  'from-amber-600 to-orange-600',
-                  'from-cyan-600 to-blue-600'
-                ];
-                const charCode = (student.name || 'S').charCodeAt(0);
-                const gradientClass = avatarGradients[charCode % avatarGradients.length];
+                // Cohesive brand accent avatar monogram
+                const gradientClass = isPresent
+                  ? 'from-accent to-accent-dark'
+                  : isLate
+                    ? 'from-amber-500 to-amber-600'
+                    : 'from-slate-600 to-slate-700';
 
                 return (
                   <tr
@@ -630,12 +670,12 @@ export const LiveAttendanceRoster: React.FC<LiveAttendanceRosterProps> = ({
                             </span>
                           )}
                           {(record?.verificationMethod === 'biometric_platform' || record?.verificationMethod === 'biometric_fallback') && (
-                            <span className="inline-flex items-center gap-1 text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold font-mono">
+                            <span className="inline-flex items-center gap-1 text-[10px] text-accent font-semibold font-mono">
                               <ShieldCheck className="w-3 h-3" /> WebAuthn Passkey
                             </span>
                           )}
                           {record?.verificationMethod === 'qr_gps' && (
-                            <span className="inline-flex items-center gap-1 text-[10px] text-cyan-600 dark:text-cyan-400 font-semibold font-mono">
+                            <span className="inline-flex items-center gap-1 text-[10px] text-accent-dark dark:text-accent-light font-semibold font-mono">
                               <CheckCircle2 className="w-3 h-3" /> Dynamic QR + GPS
                             </span>
                           )}

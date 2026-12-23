@@ -139,7 +139,7 @@ export const ManualAttendanceAdmin: React.FC = () => {
                         {log.details?.studentName || log.user || 'Student'}
                       </td>
                       <td className="py-2.5 px-3">
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-purple-50 dark:bg-purple-950/30 text-purple-700 dark:text-purple-400 border border-purple-200 dark:border-purple-800">
+                        <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-accent-muted text-accent-dark dark:text-accent-light border border-accent/20">
                           {log.details?.status || log.action || 'MODIFIED'}
                         </span>
                       </td>

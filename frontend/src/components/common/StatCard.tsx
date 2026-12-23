@@ -25,22 +25,22 @@ export const StatCard: React.FC<StatCardProps> = ({
 }) => {
   const iconBgMap: Record<string, string> = {
     accent: 'bg-accent-muted',
-    blue: 'bg-blue-500/10',
+    blue: 'bg-accent-muted',
     emerald: 'bg-emerald-500/10',
     amber: 'bg-amber-500/10',
-    purple: 'bg-purple-500/10',
-    red: 'bg-red-500/10',
-    indigo: 'bg-indigo-500/10',
+    purple: 'bg-accent-muted',
+    red: 'bg-rose-500/10',
+    indigo: 'bg-accent-muted',
   };
 
   const iconColorMap: Record<string, string> = {
-    accent: 'text-accent-DEFAULT',
-    blue: 'text-blue-500',
+    accent: 'text-accent',
+    blue: 'text-accent',
     emerald: 'text-emerald-500',
     amber: 'text-amber-500',
-    purple: 'text-purple-500',
-    red: 'text-red-500',
-    indigo: 'text-indigo-500',
+    purple: 'text-accent',
+    red: 'text-rose-500',
+    indigo: 'text-accent',
   };
 
   return (
