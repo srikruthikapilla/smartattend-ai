@@ -44,6 +44,11 @@ export const FacultyDashboard: React.FC = () => {
       alert("Please log in as a Faculty member to start an attendance session.");
       return;
     }
+    const selected = classClubs.group;
+    if (!selected?.branch || !selected.section || !selected.year || !selected.semester) {
+      alert('Select a class or club with branch, section, semester and year before starting.');
+      return;
+    }
 
     setIsStartingSession(true);
 
@@ -53,12 +58,13 @@ export const FacultyDashboard: React.FC = () => {
       throw error;
     });
     await startSession({
-      sessionTitle: `${currentUser.department || "Machine Learning"} Lecture Session`,
+      sessionTitle: selected.name,
       facultyId: currentUser.uid,
       facultyName: currentUser.name || "Faculty Member",
-      branch: currentUser.assignedBranch || "CSE",
-      section: currentUser.assignedSections?.[0] || "A",
-      year: 3,
+      branch: selected.branch,
+      section: selected.section,
+      year: selected.year,
+      semester: selected.semester,
       room: "Innovation Lab 301",
       durationMinutes: 90,
       radiusMeters: 200,
@@ -264,6 +270,7 @@ export const FacultyDashboard: React.FC = () => {
       <EditSessionModal
         isOpen={isEditSessionModalOpen}
         onClose={() => setIsEditSessionModalOpen(false)}
+        groups={classClubs.groups}
       />
 
       {/* Individual Student Attendance Lookup Modal */}

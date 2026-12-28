@@ -13,6 +13,7 @@ export interface AttendanceSession {
   branch: string;
   section: string;
   year: number;
+  semester?: number;
   room?: string;
   startTime: string;
   endTime: string;

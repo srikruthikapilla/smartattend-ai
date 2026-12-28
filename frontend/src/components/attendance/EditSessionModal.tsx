@@ -2,20 +2,24 @@ import React, { useState, useEffect } from 'react';
 import { Modal } from '../common/Modal';
 import { useAttendance } from '../../context/AttendanceContext';
 import { Sliders, CheckCircle2, AlertCircle, MapPin, Building, BookOpen, Clock } from 'lucide-react';
+import { ClassClub } from '../../utils/useClassClubs';
 
 interface EditSessionModalProps {
   isOpen: boolean;
   onClose: () => void;
+  groups: ClassClub[];
 }
 
-export const EditSessionModal: React.FC<EditSessionModalProps> = ({ isOpen, onClose }) => {
+export const EditSessionModal: React.FC<EditSessionModalProps> = ({ isOpen, onClose, groups }) => {
   const { activeSession, updateSession } = useAttendance();
 
   const [sessionTitle, setSessionTitle] = useState('');
   const [room, setRoom] = useState('');
-  const [branch, setBranch] = useState('CSE');
-  const [section, setSection] = useState('A');
-  const [year, setYear] = useState(3);
+  const [branch, setBranch] = useState('');
+  const [section, setSection] = useState('');
+  const [year, setYear] = useState(0);
+  const [semester, setSemester] = useState<number | undefined>();
+  const [groupId, setGroupId] = useState('');
   const [radiusMeters, setRadiusMeters] = useState(150);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
@@ -23,12 +27,15 @@ export const EditSessionModal: React.FC<EditSessionModalProps> = ({ isOpen, onCl
     if (activeSession) {
       setSessionTitle(activeSession.sessionTitle || 'Campus Lecture Session');
       setRoom(activeSession.room || 'Innovation Lab');
-      setBranch(activeSession.branch || 'CSE');
-      setSection(activeSession.section || 'A');
-      setYear(activeSession.year || 3);
+      setBranch(activeSession.branch || '');
+      setSection(activeSession.section || '');
+      setYear(activeSession.year || 0);
+      setSemester(activeSession.semester);
+      setGroupId(groups.find(g => g.branch === activeSession.branch && g.section === activeSession.section &&
+        g.year === activeSession.year && g.semester === activeSession.semester)?.id || '');
       setRadiusMeters(activeSession.radiusMeters || 150);
     }
-  }, [activeSession, isOpen]);
+  }, [activeSession, isOpen, groups]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -40,6 +47,7 @@ export const EditSessionModal: React.FC<EditSessionModalProps> = ({ isOpen, onCl
       branch,
       section,
       year: Number(year),
+      semester,
       radiusMeters: Number(radiusMeters)
     });
 
@@ -92,54 +100,25 @@ export const EditSessionModal: React.FC<EditSessionModalProps> = ({ isOpen, onCl
           />
         </div>
 
-        {/* Branch, Section & Year */}
-        <div className="grid grid-cols-3 gap-3">
-          <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1 font-heading">
-              Branch
-            </label>
-            <select
-              value={branch}
-              onChange={(e) => setBranch(e.target.value)}
-              className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs font-semibold focus:ring-2 focus:ring-blue-500"
-            >
-              <option value="CSE">CSE</option>
-              <option value="AI">AI</option>
-              <option value="DS">DS</option>
+        <div className="space-y-2">
+          <label className="block text-xs font-bold uppercase text-slate-700 dark:text-slate-300">
+            Created class or club
+            <select required value={groupId} onChange={e => {
+              const id = e.target.value;
+              setGroupId(id);
+              const group = groups.find(g => g.id === id);
+              setBranch(group?.branch || '');
+              setSection(group?.section || '');
+              setYear(group?.year || 0);
+              setSemester(group?.semester || undefined);
+            }} className="mt-1 w-full p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800">
+              <option value="">Select a created class or club</option>
+              {groups.filter(g => g.branch && g.section && g.year && g.semester).map(g =>
+                <option key={g.id} value={g.id}>{g.name} · {g.kind} · {g.branch} · Sem {g.semester} · Year {g.year}</option>
+              )}
             </select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1 font-heading">
-              Section
-            </label>
-            <select
-              value={section}
-              onChange={(e) => setSection(e.target.value)}
-              className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs font-semibold focus:ring-2 focus:ring-blue-500"
-            >
-              <option value="A">Sec A</option>
-              <option value="B">Sec B</option>
-              <option value="C">Sec C</option>
-              <option value="D">Sec D</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1 font-heading">
-              Academic Year
-            </label>
-            <select
-              value={year}
-              onChange={(e) => setYear(Number(e.target.value))}
-              className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs font-semibold focus:ring-2 focus:ring-blue-500"
-            >
-              <option value={1}>1st Year</option>
-              <option value={2}>2nd Year</option>
-              <option value={3}>3rd Year</option>
-              <option value={4}>4th Year</option>
-            </select>
-          </div>
+          </label>
+          {groupId && <p className="text-sm text-slate-500">{branch} · Section {section} · Semester {semester} · Year {year}</p>}
         </div>
 
         {/* Geofence Radius */}

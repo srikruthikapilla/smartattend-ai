@@ -9,6 +9,11 @@ export function ClassClubManager({ isOpen, onClose, state }: {
   const { groups, selectedId, setSelectedId, group, request, update, error } = state;
   const [kind, setKind] = useState<'class' | 'club'>('class');
   const [name, setName] = useState('');
+  const [branch, setBranch] = useState('');
+  const [section, setSection] = useState('');
+  const [semester, setSemester] = useState('');
+  const [year, setYear] = useState('');
+  const [editing, setEditing] = useState(false);
   const [creating, setCreating] = useState(false);
   const [directory, setDirectory] = useState<RosterStudent[]>([]);
   const [chosen, setChosen] = useState<string[]>([]);
@@ -37,14 +42,30 @@ export function ClassClubManager({ isOpen, onClose, state }: {
     event.preventDefault();
     setBusy(true);
     try {
-      const created: ClassClub = await request('', { method: 'POST', body: JSON.stringify({ name, kind }) });
+      const details = { name, kind, branch, section, semester: Number(semester), year: Number(year) };
+      const created: ClassClub = await request(editing && group ? '/' + group.id : '', {
+        method: editing ? 'PUT' : 'POST', body: JSON.stringify(details),
+      });
       update(created);
       setSelectedId(created.id);
       setName('');
+      setBranch(''); setSection(''); setSemester(''); setYear('');
+      setEditing(false);
       setCreating(false);
       setMessage('Created.');
     } catch (e) { setMessage((e as Error).message); }
     finally { setBusy(false); }
+  };
+  const edit = () => {
+    if (!group) return;
+    setName(group.name); setKind(group.kind);
+    setBranch(group.branch || ''); setSection(group.section || '');
+    setSemester(group.semester?.toString() || ''); setYear(group.year?.toString() || '');
+    setEditing(true); setCreating(true);
+  };
+  const toggleCreate = () => {
+    setEditing(false); setName(''); setBranch(''); setSection(''); setSemester(''); setYear('');
+    setCreating(!creating);
   };
   const add = async () => {
     if (!group || !chosen.length) return;
@@ -79,32 +100,38 @@ export function ClassClubManager({ isOpen, onClose, state }: {
   const control = 'w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 text-sm';
   return <Modal isOpen={isOpen} onClose={onClose} title="Classes and clubs" maxWidth="2xl">
     <div className="space-y-4">
-      <button className="btn-primary" onClick={() => setCreating(!creating)}>{creating ? 'Cancel creation' : 'Create class or club'}</button>
+      <button className="btn-primary" onClick={toggleCreate}>{creating ? 'Cancel' : 'Create class or club'}</button>
       {creating && <form className="space-y-3" onSubmit={create}>
-        <select className={control} value={kind} onChange={e => setKind(e.target.value as 'class' | 'club')}>
+        <select disabled={editing} className={control} value={kind} onChange={e => setKind(e.target.value as 'class' | 'club')}>
           <option value="class">Class</option><option value="club">Club</option>
         </select>
         <input className={control} required maxLength={150} placeholder="Class or club name" value={name} onChange={e => setName(e.target.value)} />
+        <input className={control} required maxLength={50} placeholder="Branch" value={branch} onChange={e => setBranch(e.target.value)} />
+        <input className={control} required maxLength={10} placeholder="Section" value={section} onChange={e => setSection(e.target.value)} />
+        <input className={control} required type="number" min={1} max={12} placeholder="Semester" value={semester} onChange={e => setSemester(e.target.value)} />
+        <input className={control} required type="number" min={1} max={10} placeholder="Year" value={year} onChange={e => setYear(e.target.value)} />
         <button disabled={busy} className="btn-primary">Save</button>
       </form>}
       <label className="block text-sm font-semibold">Select roster
-        <select className={control} value={selectedId} onChange={e => { setSelectedId(e.target.value); setMessage(''); }}>
+        <select className={control} value={selectedId} onFocus={() => void state.refresh()} onChange={e => { setSelectedId(e.target.value); setMessage(''); setCreating(false); setEditing(false); }}>
           <option value="">Select a class or club</option>
-          {groups.map(g => <option key={g.id} value={g.id}>{g.kind === 'class' ? 'Class' : 'Club'} · {g.name}</option>)}
+          {groups.map(g => <option key={g.id} value={g.id}>{g.kind === 'class' ? 'Class' : 'Club'} · {g.name} · {g.branch || 'Branch unset'} · Sem {g.semester || '—'} · Year {g.year || '—'}</option>)}
         </select>
       </label>
       {group && <>
         <div className="flex flex-wrap gap-2">
           <h3 className="font-semibold grow">{group.name} · {group.students.length} students</h3>
+          {group.can_edit && <button className="btn-outline" onClick={edit}>Edit details</button>}
           <button className="btn-outline" onClick={exportRoster}>Export Excel</button>
         </div>
         <div className="space-y-2 max-h-48 overflow-y-auto">
           {group.students.map(s => <div key={s.id} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-700 p-3">
             <div><p className="font-semibold text-sm">{s.name}</p><p className="text-xs text-slate-500">{s.hall_ticket_no}</p></div>
-            <button disabled={busy} className="text-xs text-red-600" onClick={() => remove(s.id)}>Remove</button>
+            {group.can_edit && <button disabled={busy} className="text-xs text-red-600" onClick={() => remove(s.id)}>Remove</button>}
           </div>)}
           {!group.students.length && <p className="text-sm text-slate-500">No students in this roster yet.</p>}
         </div>
+        {group.can_edit && <>
         <h3 className="font-semibold">Select existing students</h3>
         <input className={control} placeholder="Search name or hall ticket" value={search} onChange={e => setSearch(e.target.value)} />
         <div className="space-y-1 max-h-56 overflow-y-auto">
@@ -115,6 +142,7 @@ export function ClassClubManager({ isOpen, onClose, state }: {
           {!available.length && <p className="text-sm text-slate-500">No matching available students.</p>}
         </div>
         <button disabled={busy || !chosen.length} className="btn-primary disabled:opacity-50" onClick={add}>Add selected ({chosen.length})</button>
+        </>}
       </>}
       {(message || error) && <p role="status" className="text-sm break-words">{message || error}</p>}
     </div>

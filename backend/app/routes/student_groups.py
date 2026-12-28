@@ -16,10 +16,22 @@ router = APIRouter(prefix="/api/student-groups", tags=["Classes and clubs"])
 class GroupCreate(BaseModel):
     name: str = Field(min_length=1, max_length=150)
     kind: Literal["class", "club"]
+    branch: str = Field(min_length=1, max_length=50)
+    section: str = Field(min_length=1, max_length=10)
+    semester: int = Field(ge=1, le=12)
+    year: int = Field(ge=1, le=10)
 
 
 class MemberSelection(BaseModel):
     student_ids: list[UUID] = Field(max_length=2000)
+
+
+class GroupDetails(BaseModel):
+    name: str = Field(min_length=1, max_length=150)
+    branch: str = Field(min_length=1, max_length=50)
+    section: str = Field(min_length=1, max_length=10)
+    semester: int = Field(ge=1, le=12)
+    year: int = Field(ge=1, le=10)
 
 
 def staff_id(user):
@@ -36,12 +48,14 @@ def find_group(db, group_id, user):
     return group
 
 
-def group_data(db, group):
+def group_data(db, group, user):
     students = db.query(Student).join(
         StudentGroupMember, Student.id == StudentGroupMember.student_id
     ).filter(StudentGroupMember.group_id == group.id).order_by(Student.name).all()
     return {
         "id": str(group.id), "name": group.name, "kind": group.kind,
+        "branch": group.branch, "section": group.section, "semester": group.semester,
+        "year": group.year, "can_edit": user.get("role") == "admin" or group.faculty_id == staff_id(user),
         "students": [{"id": str(s.id), "name": s.name, "hall_ticket_no": s.hall_ticket_no}
                      for s in students],
     }
@@ -56,11 +70,9 @@ def student_directory(user=Depends(get_current_user), db: Session = Depends(get_
 
 @router.get("")
 def list_groups(user=Depends(get_current_user), db: Session = Depends(get_db)):
-    owner = staff_id(user)
+    staff_id(user)
     query = db.query(StudentGroup)
-    if user.get("role") != "admin":
-        query = query.filter(StudentGroup.faculty_id == owner)
-    return [group_data(db, group) for group in query.order_by(StudentGroup.name).all()]
+    return [group_data(db, group, user) for group in query.order_by(StudentGroup.name).all()]
 
 
 @router.post("")
@@ -69,11 +81,30 @@ def create_group(payload: GroupCreate, user=Depends(get_current_user), db: Sessi
     name = payload.name.strip()
     if not name:
         raise HTTPException(422, "Enter a class or club name.")
-    group = StudentGroup(name=name, kind=payload.kind, faculty_id=owner)
+    if not payload.branch.strip() or not payload.section.strip():
+        raise HTTPException(422, "Enter a branch and section.")
+    group = StudentGroup(name=name, kind=payload.kind, faculty_id=owner,
+                         branch=payload.branch.strip().upper(), section=payload.section.strip().upper(),
+                         semester=payload.semester, year=payload.year)
     db.add(group)
     db.commit()
     db.refresh(group)
-    return group_data(db, group)
+    return group_data(db, group, user)
+
+
+@router.put("/{group_id}")
+def update_group(group_id: UUID, payload: GroupDetails, user=Depends(get_current_user),
+                 db: Session = Depends(get_db)):
+    group = find_group(db, group_id, user)
+    if not all(value.strip() for value in (payload.name, payload.branch, payload.section)):
+        raise HTTPException(422, "Name, branch and section are required.")
+    group.name = payload.name.strip()
+    group.branch = payload.branch.strip().upper()
+    group.section = payload.section.strip().upper()
+    group.semester = payload.semester
+    group.year = payload.year
+    db.commit()
+    return group_data(db, group, user)
 
 
 @router.post("/{group_id}/members")
@@ -89,7 +120,7 @@ def add_members(group_id: UUID, payload: MemberSelection, user=Depends(get_curre
             db.add(StudentGroupMember(group_id=group.id, student_id=student.id))
             db.flush()
     db.commit()
-    return group_data(db, group)
+    return group_data(db, group, user)
 
 
 @router.delete("/{group_id}/members/{student_id}")
@@ -100,4 +131,4 @@ def remove_member(group_id: UUID, student_id: UUID, user=Depends(get_current_use
     if member:
         db.delete(member)
         db.commit()
-    return group_data(db, group)
+    return group_data(db, group, user)

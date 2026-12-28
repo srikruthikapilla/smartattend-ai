@@ -56,6 +56,8 @@ class AttendanceOverrideRequest(BaseModel):
     reviewedBy: Optional[str] = None
 
 class QRSessionStartPayload(BaseModel):
+    year: int = Field(default=3, ge=1, le=10)
+    semester: Optional[int] = Field(default=None, ge=1, le=12)
     durationMinutes: int = Field(default=90, ge=1, le=240)
     sessionId: Optional[str] = None
     rawToken: Optional[str] = None

@@ -32,6 +32,7 @@ interface AttendanceContextType {
     branch: string;
     section: string;
     year: number;
+    semester?: number;
     room: string;
     durationMinutes: number;
     radiusMeters?: number;
@@ -252,6 +253,7 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
               branch: s.branch,
               section: s.section,
               year: s.year || 3,
+              semester: s.semester ?? undefined,
               room: s.room,
               startTime: s.createdAt || new Date().toISOString(),
               endTime: new Date(Date.now() + (sessJson.secondsRemaining || 120) * 1000).toISOString(),
@@ -347,6 +349,7 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     branch: string;
     section: string;
     year: number;
+    semester?: number;
     room: string;
     durationMinutes: number;
     radiusMeters?: number;
@@ -383,6 +386,7 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       branch: data.branch,
       section: data.section,
       year: data.year,
+      semester: data.semester,
       room: data.room,
       startTime: startTime.toISOString(),
       endTime: endTime.toISOString(),
@@ -411,6 +415,8 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             sessionTitle: session.sessionTitle,
             branch: session.branch,
             section: session.section,
+            year: session.year,
+            semester: session.semester,
             room: session.room,
             latitude: sessionLat,
             longitude: sessionLng,

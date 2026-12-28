@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 
 export type RosterStudent = { id: string; name: string; hall_ticket_no: string };
-export type ClassClub = { id: string; name: string; kind: 'class' | 'club'; students: RosterStudent[] };
+export type ClassClub = {
+  id: string; name: string; kind: 'class' | 'club'; students: RosterStudent[];
+  branch: string | null; section: string | null; semester: number | null; year: number | null; can_edit: boolean;
+};
 
 export function useClassClubs() {
   const { getAuthHeaders } = useAuth();
@@ -23,7 +26,12 @@ export function useClassClubs() {
     try { setGroups(await request('')); setError(''); }
     catch (e) { setError((e as Error).message); }
   };
-  useEffect(() => { void refresh(); }, []);
+  useEffect(() => {
+    void refresh();
+    const onFocus = () => { void refresh(); };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, []);
 
   const update = (group: ClassClub) => {
     setGroups(old => old.some(g => g.id === group.id)

@@ -180,6 +180,10 @@ class StudentGroup(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     name = Column(String(150), nullable=False)
     kind = Column(String(20), nullable=False)
+    branch = Column(String(50), nullable=True)
+    section = Column(String(10), nullable=True)
+    semester = Column(Integer, nullable=True)
+    year = Column(Integer, nullable=True)
     faculty_id = Column(String(255), nullable=False, index=True)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
@@ -201,6 +205,7 @@ class AttendanceSession(Base):
     branch = Column(String(50), nullable=False)
     section = Column(String(10), nullable=False)
     year = Column(Integer, nullable=False, default=3)
+    semester = Column(Integer, nullable=True)
     room = Column(String(100), default="Innovation Centre Lab")
     start_time = Column(DateTime(timezone=True), nullable=False)
     end_time = Column(DateTime(timezone=True), nullable=False)
@@ -223,6 +228,7 @@ class AttendanceSession(Base):
             "branch": self.branch,
             "section": self.section,
             "year": self.year,
+            "semester": self.semester,
             "room": self.room,
             "start_time": self.start_time.isoformat() if self.start_time else None,
             "end_time": self.end_time.isoformat() if self.end_time else None,

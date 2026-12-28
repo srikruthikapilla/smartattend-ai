@@ -50,6 +50,7 @@ def session_response(session):
                 "sessionId": str(session.id), "facultyId": session.faculty_id,
                 "facultyName": session.faculty_name, "sessionTitle": session.session_title,
                 "branch": session.branch, "section": session.section, "room": session.room,
+                "year": session.year, "semester": session.semester,
                 "token": token, "raw_token": token, "radius_meters": session.radius_meters,
                 "createdAt": session.start_time.isoformat(),
                 "expiresAt": int(session.end_time.timestamp() * 1000)}}
@@ -66,6 +67,7 @@ def start_qr_session(payload: QRSessionStartPayload,
     session = AttendanceSession(
         id=uuid.uuid4(), faculty_id=current_user["id"], faculty_name=current_user["name"],
         session_title=payload.sessionTitle, branch=payload.branch, section=payload.section,
+        year=payload.year, semester=payload.semester,
         room=payload.room, start_time=now,
         end_time=now + timedelta(minutes=payload.durationMinutes), status="active",
         radius_meters=payload.radiusMeters,

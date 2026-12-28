@@ -82,6 +82,11 @@ def init_db() -> None:
 
     with engine.begin() as conn:
         conn.execute(text("ALTER TABLE students ADD COLUMN IF NOT EXISTS password_hash VARCHAR(255)"))
+        conn.execute(text("ALTER TABLE student_groups ADD COLUMN IF NOT EXISTS branch VARCHAR(50)"))
+        conn.execute(text("ALTER TABLE student_groups ADD COLUMN IF NOT EXISTS section VARCHAR(10)"))
+        conn.execute(text("ALTER TABLE student_groups ADD COLUMN IF NOT EXISTS semester INTEGER"))
+        conn.execute(text("ALTER TABLE student_groups ADD COLUMN IF NOT EXISTS year INTEGER"))
+        conn.execute(text("ALTER TABLE attendance_sessions ADD COLUMN IF NOT EXISTS semester INTEGER"))
 
     # Incremental column migrations & constraints
     try:
