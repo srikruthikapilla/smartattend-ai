@@ -32,11 +32,11 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode; allowedRoles: string
 }) => {
   const { currentUser, authLoading } = useAuth();
   if (authLoading) return <div role="status" className="p-8">Loading session...</div>;
-  if (!currentUser) return <Navigate to={allowedRoles.length === 1 && allowedRoles[0] === 'student' ? '/student/login' : '/login'} replace />;
+  if (!currentUser) return <Navigate to="/student/login" replace />;
   if (!allowedRoles.includes(currentUser.role)) {
     if (currentUser.role === 'admin') return <Navigate to="/admin/dashboard" replace />;
     if (currentUser.role === 'faculty') return <Navigate to="/faculty/dashboard" replace />;
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/student/dashboard" replace />;
   }
   return <>{children}</>;
 };
