@@ -221,7 +221,9 @@ export const App: React.FC = () => {
                 ? '/admin/dashboard'
                 : currentUser?.role === 'faculty'
                 ? '/faculty/dashboard'
-                : '/login'
+                : currentUser?.role === 'student'
+                ? '/student/dashboard'
+                : '/student/login'
             }
             replace
           />

@@ -11,6 +11,7 @@ from app.routes.attendance import router as attendance_router, set_sio_server as
 from app.routes.admin import router as admin_router
 from app.routes.auth import router as auth_router
 from app.routes.webauthn import router as webauthn_router
+from app.routes.student_groups import router as student_groups_router
 
 # ---------------------------------------------------------------------------
 # Rate Limiting (slowapi + Redis)
@@ -165,6 +166,7 @@ fastapi_app.include_router(attendance_router)
 fastapi_app.include_router(admin_router)
 fastapi_app.include_router(auth_router)
 fastapi_app.include_router(webauthn_router)
+fastapi_app.include_router(student_groups_router)
 
 # ---------------------------------------------------------------------------
 # ASGI wrapper (Socket.io + FastAPI)

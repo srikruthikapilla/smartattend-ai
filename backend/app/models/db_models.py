@@ -173,6 +173,24 @@ class Student(Base):
 User = Student
 
 
+class StudentGroup(Base):
+    """A class or club with its own student roster."""
+    __tablename__ = "student_groups"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name = Column(String(150), nullable=False)
+    kind = Column(String(20), nullable=False)
+    faculty_id = Column(String(255), nullable=False, index=True)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+
+class StudentGroupMember(Base):
+    __tablename__ = "student_group_members"
+
+    group_id = Column(UUID(as_uuid=True), ForeignKey("student_groups.id", ondelete="CASCADE"), primary_key=True)
+    student_id = Column(UUID(as_uuid=True), ForeignKey("students.id", ondelete="CASCADE"), primary_key=True)
+
+
 class AttendanceSession(Base):
     __tablename__ = "attendance_sessions"
 

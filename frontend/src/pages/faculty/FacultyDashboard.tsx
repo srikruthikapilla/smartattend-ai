@@ -9,6 +9,7 @@ import { LiveAttendanceRoster } from '../../components/attendance/LiveAttendance
 import { StudentAttendanceLookupModal } from '../../components/attendance/StudentAttendanceLookupModal';
 import { AttendanceCalendar } from '../../components/common/AttendanceCalendar';
 import { useStaffCalendar } from '../../utils/useStaffCalendar';
+import { ClassClubManager } from '../../components/faculty/ClassClubManager';
 import {
   PlusCircle, StopCircle, FileSpreadsheet, Edit3, UserCheck
 } from 'lucide-react';
@@ -31,6 +32,7 @@ export const FacultyDashboard: React.FC = () => {
   } = useStaffCalendar(attendanceRecords);
 
   const [isInsertModalOpen, setIsInsertModalOpen] = useState(false);
+  const [isGroupsOpen, setIsGroupsOpen] = useState(false);
   const [isEditSessionModalOpen, setIsEditSessionModalOpen] = useState(false);
   const [isStudentLookupOpen, setIsStudentLookupOpen] = useState(false);
   const [selectedStudentLookup, setSelectedStudentLookup] = useState('');
@@ -92,6 +94,7 @@ export const FacultyDashboard: React.FC = () => {
 
         {/* Header Action Buttons */}
         <div className="grid grid-cols-1 gap-2.5 max-sm:[&>button]:min-h-11 sm:flex sm:flex-wrap sm:items-center">
+          <button className="btn-outline" onClick={() => setIsGroupsOpen(true)}>Classes &amp; clubs</button>
           <button
             onClick={() => {
               setSelectedStudentLookup('');
@@ -267,6 +270,7 @@ export const FacultyDashboard: React.FC = () => {
       </div>
 
       {/* Insert & Bulk Import Students Modal */}
+      <ClassClubManager isOpen={isGroupsOpen} onClose={() => setIsGroupsOpen(false)} />
       <InsertStudentModal
         isOpen={isInsertModalOpen}
         onClose={() => setIsInsertModalOpen(false)}

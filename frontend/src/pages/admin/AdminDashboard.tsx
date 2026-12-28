@@ -4,6 +4,7 @@ import { useAttendance } from '../../context/AttendanceContext';
 import { QRGenerator } from '../../components/qr/QRGenerator';
 import { GPSConfigModal } from '../../components/gps/GPSConfigModal';
 import { InsertStudentModal } from '../../components/admin/InsertStudentModal';
+import { ClassClubManager } from '../../components/faculty/ClassClubManager';
 import { FacultyModal } from '../../components/admin/FacultyModal';
 import { LiveAttendanceRoster } from '../../components/attendance/LiveAttendanceRoster';
 import { exportAttendanceToExcel } from '../../utils/excelGenerator';
@@ -45,6 +46,7 @@ export const AdminDashboard: React.FC = () => {
   const [isDeletingStudents, setIsDeletingStudents] = useState(false);
   const [isGPSModalOpen, setIsGPSModalOpen] = useState(false);
   const [isInsertModalOpen, setIsInsertModalOpen] = useState(false);
+  const [isGroupsOpen, setIsGroupsOpen] = useState(false);
   const [isFacultyModalOpen, setIsFacultyModalOpen] = useState(false);
   const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
   const [isStudentLookupOpen, setIsStudentLookupOpen] = useState(false);
@@ -265,6 +267,7 @@ export const AdminDashboard: React.FC = () => {
           </p>
         </div>
         <div className="grid grid-cols-2 gap-2 max-sm:[&>*]:min-w-0 max-sm:[&>*]:whitespace-normal max-sm:[&>*]:px-2 sm:flex sm:flex-wrap sm:justify-end">
+          <button className="btn-outline" onClick={() => setIsGroupsOpen(true)}>Classes &amp; clubs</button>
           <button
             onClick={() => setIsInsertModalOpen(true)}
             className="btn-primary"
@@ -1084,6 +1087,7 @@ export const AdminDashboard: React.FC = () => {
       </div>
 
       <GPSConfigModal isOpen={isGPSModalOpen} onClose={() => setIsGPSModalOpen(false)} />
+      <ClassClubManager isOpen={isGroupsOpen} onClose={() => setIsGroupsOpen(false)} />
       <InsertStudentModal isOpen={isInsertModalOpen} onClose={() => setIsInsertModalOpen(false)} />
       <StudentAttendanceLookupModal
         isOpen={isStudentLookupOpen}
