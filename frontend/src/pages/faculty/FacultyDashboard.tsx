@@ -3,13 +3,13 @@ import { useAuth } from '../../context/AuthContext';
 import { useAttendance } from '../../context/AttendanceContext';
 import { QRGenerator } from '../../components/qr/QRGenerator';
 import { getCurrentLocation } from '../../utils/gps';
-import { InsertStudentModal } from '../../components/admin/InsertStudentModal';
 import { EditSessionModal } from '../../components/attendance/EditSessionModal';
 import { LiveAttendanceRoster } from '../../components/attendance/LiveAttendanceRoster';
 import { StudentAttendanceLookupModal } from '../../components/attendance/StudentAttendanceLookupModal';
 import { AttendanceCalendar } from '../../components/common/AttendanceCalendar';
 import { useStaffCalendar } from '../../utils/useStaffCalendar';
 import { ClassClubManager } from '../../components/faculty/ClassClubManager';
+import { useClassClubs } from '../../utils/useClassClubs';
 import {
   PlusCircle, StopCircle, FileSpreadsheet, Edit3, UserCheck
 } from 'lucide-react';
@@ -31,7 +31,7 @@ export const FacultyDashboard: React.FC = () => {
     dateRecords,
   } = useStaffCalendar(attendanceRecords);
 
-  const [isInsertModalOpen, setIsInsertModalOpen] = useState(false);
+  const classClubs = useClassClubs();
   const [isGroupsOpen, setIsGroupsOpen] = useState(false);
   const [isEditSessionModalOpen, setIsEditSessionModalOpen] = useState(false);
   const [isStudentLookupOpen, setIsStudentLookupOpen] = useState(false);
@@ -71,8 +71,6 @@ export const FacultyDashboard: React.FC = () => {
     }
   };
 
-  const assignedSections = currentUser?.assignedSections || ["CSE-A", "CSE-B"];
-
   return (
     <div className="max-w-[1440px] mx-auto w-full space-y-6 animate-fade-up">
 
@@ -105,15 +103,6 @@ export const FacultyDashboard: React.FC = () => {
           >
             <UserCheck className="w-4 h-4 text-accent" />
             <span>Check Student Attendance</span>
-          </button>
-
-          <button
-            onClick={() => setIsInsertModalOpen(true)}
-            className="btn-secondary"
-            title="Import students via Excel (.xlsx) / CSV or manual entry"
-          >
-            <FileSpreadsheet className="w-4 h-4" />
-            <span>Import Students</span>
           </button>
 
           {activeSession && (
@@ -258,9 +247,8 @@ export const FacultyDashboard: React.FC = () => {
         <div className="min-w-0 lg:col-span-7 flex flex-col gap-4">
           <LiveAttendanceRoster
             title="Real-Time Student Attendance Roster"
-            defaultBranch={activeSession?.branch || currentUser?.assignedBranch || "CSE"}
-            defaultSection={activeSession?.section || "A"}
-            showSectionFilter={true}
+            classClubs={classClubs}
+            showSectionFilter={false}
             selectedDate={selectedDate}
             onClearDate={() => setSelectedDate(null)}
             recordsOverride={dateRecords || undefined}
@@ -270,13 +258,7 @@ export const FacultyDashboard: React.FC = () => {
       </div>
 
       {/* Insert & Bulk Import Students Modal */}
-      <ClassClubManager isOpen={isGroupsOpen} onClose={() => setIsGroupsOpen(false)} />
-      <InsertStudentModal
-        isOpen={isInsertModalOpen}
-        onClose={() => setIsInsertModalOpen(false)}
-        defaultBranch={currentUser?.assignedBranch || 'CSE'}
-        defaultSection={assignedSections[0]?.split('-')[1] || 'A'}
-      />
+      <ClassClubManager isOpen={isGroupsOpen} onClose={() => setIsGroupsOpen(false)} state={classClubs} />
 
       {/* Edit Active Session Modal */}
       <EditSessionModal

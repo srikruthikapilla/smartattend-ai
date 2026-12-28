@@ -5,6 +5,7 @@ import { QRGenerator } from '../../components/qr/QRGenerator';
 import { GPSConfigModal } from '../../components/gps/GPSConfigModal';
 import { InsertStudentModal } from '../../components/admin/InsertStudentModal';
 import { ClassClubManager } from '../../components/faculty/ClassClubManager';
+import { useClassClubs } from '../../utils/useClassClubs';
 import { FacultyModal } from '../../components/admin/FacultyModal';
 import { LiveAttendanceRoster } from '../../components/attendance/LiveAttendanceRoster';
 import { exportAttendanceToExcel } from '../../utils/excelGenerator';
@@ -26,6 +27,7 @@ import {
 import { Link } from 'react-router-dom';
 
 export const AdminDashboard: React.FC = () => {
+  const classClubs = useClassClubs();
   const { users, currentUser, pendingStudents, updateStudentStatus, deleteUser, bulkDeleteUsers, refreshUsers } = useAuth();
   const { activeSession, attendanceRecords, geofence } = useAttendance();
   const {
@@ -540,6 +542,7 @@ export const AdminDashboard: React.FC = () => {
       <div className="mt-6">
         <LiveAttendanceRoster
           title="Institutional Live Student Attendance Roster"
+          classClubs={classClubs}
           defaultBranch="ALL"
           defaultSection="ALL"
           showSectionFilter={true}
@@ -1087,7 +1090,7 @@ export const AdminDashboard: React.FC = () => {
       </div>
 
       <GPSConfigModal isOpen={isGPSModalOpen} onClose={() => setIsGPSModalOpen(false)} />
-      <ClassClubManager isOpen={isGroupsOpen} onClose={() => setIsGroupsOpen(false)} />
+      <ClassClubManager isOpen={isGroupsOpen} onClose={() => setIsGroupsOpen(false)} state={classClubs} />
       <InsertStudentModal isOpen={isInsertModalOpen} onClose={() => setIsInsertModalOpen(false)} />
       <StudentAttendanceLookupModal
         isOpen={isStudentLookupOpen}

@@ -10,6 +10,8 @@ import {
 import * as XLSX from 'xlsx';
 import { StudentAttendanceLookupModal } from './StudentAttendanceLookupModal';
 import { formatReadableDate, toDateKey } from '../common/AttendanceCalendar';
+import { ClassClubState } from '../../utils/useClassClubs';
+import { UserProfile } from '../../types/auth';
 
 interface LiveAttendanceRosterProps {
   title?: string;
@@ -19,6 +21,7 @@ interface LiveAttendanceRosterProps {
   selectedDate?: string | null;
   onClearDate?: () => void;
   recordsOverride?: AttendanceRecord[];
+  classClubs?: ClassClubState;
 }
 
 export const LiveAttendanceRoster: React.FC<LiveAttendanceRosterProps> = ({
@@ -29,10 +32,12 @@ export const LiveAttendanceRoster: React.FC<LiveAttendanceRosterProps> = ({
   selectedDate = null,
   onClearDate,
   recordsOverride,
+  classClubs,
 }) => {
   const { users, approvedStudents } = useAuth();
   const {
     attendanceRecords,
+    activeSession,
     toggleAttendance,
     bulkMarkAttendance,
     refreshLiveAttendance
@@ -40,12 +45,15 @@ export const LiveAttendanceRoster: React.FC<LiveAttendanceRosterProps> = ({
 
   const sourceRecords = useMemo(() => {
     if (recordsOverride) return recordsOverride;
-    if (!selectedDate) return attendanceRecords;
+    if (!selectedDate) {
+      if (classClubs) return activeSession ? attendanceRecords.filter(r => r.sessionId === activeSession.sessionId) : [];
+      return attendanceRecords;
+    }
     return attendanceRecords.filter(r => {
       if (!r.markedAt) return false;
       return toDateKey(new Date(r.markedAt)) === selectedDate;
     });
-  }, [attendanceRecords, recordsOverride, selectedDate]);
+  }, [attendanceRecords, recordsOverride, selectedDate, activeSession, Boolean(classClubs)]);
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'PRESENT' | 'ABSENT' | 'LATE'>('ALL');
@@ -64,9 +72,17 @@ export const LiveAttendanceRoster: React.FC<LiveAttendanceRosterProps> = ({
 
   // All enrolled students (fallback to approvedStudents if users isn't loaded yet)
   const enrolledStudents = useMemo(() => {
+    if (classClubs) {
+      return (classClubs.group?.students || []).map(member =>
+        users.find(u => u.uid === member.id) || {
+          uid: member.id, name: member.name, hallTicketNo: member.hall_ticket_no,
+          role: 'student', status: 'approved', email: '', phone: '', college: '', createdAt: '',
+        } as UserProfile
+      );
+    }
     const students = users.filter(u => u.role === 'student');
     return students.length > 0 ? students : approvedStudents;
-  }, [users, approvedStudents]);
+  }, [users, approvedStudents, classClubs?.group]);
 
   // Combine enrolled students with live attendance records so all active students show
   const rosterData = useMemo(() => {
@@ -91,7 +107,7 @@ export const LiveAttendanceRoster: React.FC<LiveAttendanceRosterProps> = ({
           (sHt && rHt && sHt === rHt) ||
           (sUid && rId && sUid === rId) ||
           (sHt && rId && sHt === rId.toUpperCase()) ||
-          (sName && rName && sName === rName)
+          (!classClubs && sName && rName && sName === rName)
         );
       });
 
@@ -105,7 +121,7 @@ export const LiveAttendanceRoster: React.FC<LiveAttendanceRosterProps> = ({
     });
 
     // Also include any students in sourceRecords not already in enrolledStudents
-    sourceRecords.forEach(record => {
+    if (!classClubs) sourceRecords.forEach(record => {
       const rHt = (record.hallTicketNo || '').trim().toUpperCase();
       const rId = (record.studentId || '').trim();
 
@@ -139,7 +155,7 @@ export const LiveAttendanceRoster: React.FC<LiveAttendanceRosterProps> = ({
     });
 
     return rows;
-  }, [enrolledStudents, sourceRecords]);
+  }, [enrolledStudents, sourceRecords, Boolean(classClubs)]);
 
   // Extract unique branches and sections available among all students and records
   const availableBranches = useMemo(() => {
@@ -183,7 +199,7 @@ export const LiveAttendanceRoster: React.FC<LiveAttendanceRosterProps> = ({
   const filteredRoster = useMemo(() => {
     return rosterData.filter(({ student, status }) => {
       // Branch filter: only filter if an explicit specific branch is selected
-      if (selectedBranch && selectedBranch !== 'ALL') {
+      if (!classClubs && selectedBranch && selectedBranch !== 'ALL') {
         const studentBranch = (student.branch || '').trim().toUpperCase();
         const targetBranch = selectedBranch.trim().toUpperCase();
         if (studentBranch !== targetBranch && !studentBranch.includes(targetBranch) && !targetBranch.includes(studentBranch)) {
@@ -192,7 +208,7 @@ export const LiveAttendanceRoster: React.FC<LiveAttendanceRosterProps> = ({
       }
 
       // Section filter: only filter if an explicit specific section is selected
-      if (selectedSection && selectedSection !== 'ALL') {
+      if (!classClubs && selectedSection && selectedSection !== 'ALL') {
         const studentSec = (student.section || '').trim().toUpperCase();
         const targetSec = selectedSection.trim().toUpperCase();
         if (studentSec !== targetSec) {
@@ -218,7 +234,7 @@ export const LiveAttendanceRoster: React.FC<LiveAttendanceRosterProps> = ({
 
       return true;
     });
-  }, [rosterData, selectedBranch, selectedSection, statusFilter, search]);
+  }, [rosterData, selectedBranch, selectedSection, statusFilter, search, Boolean(classClubs)]);
 
   // Summary Metrics
   const totalStudents = rosterData.length;
@@ -240,9 +256,9 @@ export const LiveAttendanceRoster: React.FC<LiveAttendanceRosterProps> = ({
       'S.No': idx + 1,
       'Hall Ticket / Roll No': student.hallTicketNo || 'N/A',
       'Student Name': student.name,
-      'Branch': student.branch || 'CSE',
-      'Section': student.section || 'A',
-      'Year': student.year || 3,
+      'Branch': student.branch || '',
+      'Section': student.section || '',
+      'Year': student.year || '',
       'Attendance Status': status.toUpperCase(),
       'Verification Method': record?.verificationMethod || (status === 'present' ? 'MANUAL' : 'ABSENT'),
       'Timestamp': record ? new Date(record.markedAt).toLocaleTimeString() : 'N/A',
@@ -252,7 +268,8 @@ export const LiveAttendanceRoster: React.FC<LiveAttendanceRosterProps> = ({
     const ws = XLSX.utils.json_to_sheet(exportRows);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Attendance Roster');
-    const fileName = `Smart_Attend_Roster_${selectedBranch}_Sec${selectedSection}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    const rosterName = classClubs?.group?.name || `${selectedBranch}_Sec${selectedSection}`;
+    const fileName = `Smart_Attend_Roster_${rosterName.replace(/[^a-zA-Z0-9_-]/g, '_')}_${selectedDate || new Date().toISOString().slice(0, 10)}.xlsx`;
     XLSX.writeFile(wb, fileName);
   };
 
@@ -330,6 +347,16 @@ export const LiveAttendanceRoster: React.FC<LiveAttendanceRosterProps> = ({
           </div>
         </div>
 
+        {classClubs && <label className="block text-sm font-semibold text-slate-700 dark:text-slate-200">
+          Class or club
+          <select className="block mt-2 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 p-3"
+            value={classClubs.selectedId} onChange={e => { classClubs.setSelectedId(e.target.value); setSearch(''); setStatusFilter('ALL'); }}>
+            <option value="">Select a class or club</option>
+            {classClubs.groups.map(g => <option key={g.id} value={g.id}>{g.kind === 'class' ? 'Class' : 'Club'} · {g.name}</option>)}
+          </select>
+          {classClubs.error && <span role="alert" className="text-red-600">{classClubs.error}</span>}
+        </label>}
+
         {/* ── 4 Defined Modern Metric Cards ── */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
 
@@ -348,7 +375,7 @@ export const LiveAttendanceRoster: React.FC<LiveAttendanceRosterProps> = ({
                 {totalStudents}
               </div>
               <span className="text-[11px] font-bold text-slate-400 font-mono">
-                {selectedBranch !== 'ALL' ? selectedBranch : 'All Depts'}
+                {classClubs ? (classClubs.group?.name || 'No roster') : selectedBranch !== 'ALL' ? selectedBranch : 'All Depts'}
               </span>
             </div>
             <div className="w-full bg-slate-100 dark:bg-slate-700 h-1.5 rounded-full mt-3 overflow-hidden">
@@ -500,7 +527,7 @@ export const LiveAttendanceRoster: React.FC<LiveAttendanceRosterProps> = ({
 
           {/* Academic Selectors & Search Input */}
           <div className="flex flex-wrap items-center gap-2.5">
-            {showSectionFilter && (
+            {showSectionFilter && !classClubs && (
               <>
                 <select
                   value={selectedBranch}
@@ -582,7 +609,7 @@ export const LiveAttendanceRoster: React.FC<LiveAttendanceRosterProps> = ({
                     </div>
                     <div>
                       <p className="font-bold text-sm text-slate-700 dark:text-slate-300 font-heading">No students match current filter criteria</p>
-                      <p className="text-xs text-slate-400 mt-0.5">Try selecting a different branch, section, or clearing search query.</p>
+                      <p className="text-xs text-slate-400 mt-0.5">{classClubs ? 'Select a class or club, or clear the current filters.' : 'Try selecting a different branch, section, or clearing search query.'}</p>
                     </div>
                   </div>
                 </td>
@@ -625,9 +652,6 @@ export const LiveAttendanceRoster: React.FC<LiveAttendanceRosterProps> = ({
                             <span>{student.name}</span>
                             <ArrowUpRight className="w-3 h-3 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                           </div>
-                          <div className="text-[11px] text-slate-400 font-medium">
-                            {student.email || student.phone || 'SBIT Student'}
-                          </div>
                         </div>
                       </div>
                     </td>
@@ -647,10 +671,10 @@ export const LiveAttendanceRoster: React.FC<LiveAttendanceRosterProps> = ({
                     {/* Academic Department & Class */}
                     <td className="py-3.5 px-4">
                       <div className="font-bold text-slate-800 dark:text-slate-200 font-heading">
-                        {student.branch || 'CSE'} • Sec {student.section || 'A'}
+                        {student.branch || '—'}{student.section ? ` • Sec ${student.section}` : ''}
                       </div>
                       <div className="text-[10px] text-slate-400 font-medium mt-0.5">
-                        Year {student.year || 3}, Sem {student.semester || 1}
+                        {student.year ? `Year ${student.year}` : ''}{student.semester ? `, Sem ${student.semester}` : ''}
                       </div>
                     </td>
 
