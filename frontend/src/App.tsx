@@ -125,7 +125,8 @@ export const App: React.FC = () => {
       <Route path="/student" element={<ProtectedRoute allowedRoles={['student']}><StudentDashboard /></ProtectedRoute>} />
       <Route path="/student/dashboard" element={<ProtectedRoute allowedRoles={['student']}><StudentDashboard /></ProtectedRoute>} />
 
-      {/* ── Login & Recovery — Standalone, no chrome ── */}
+      {/* ── Default Landing Page: Student Login ── */}
+      <Route path="/" element={<PublicOnlyRoute><StudentLogin /></PublicOnlyRoute>} />
       <Route
         path="/login"
         element={
