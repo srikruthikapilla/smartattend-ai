@@ -59,8 +59,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose, initial
       setError('Please provide a valid email address.');
       return;
     }
-    if (!password || password.length < 4) {
-      setError('Password must be at least 4 characters long.');
+    if (!password || password.length < 8) {
+      setError('Password must be at least 8 characters long.');
       return;
     }
 
@@ -294,7 +294,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose, initial
                     required
                     value={password}
                     onChange={e => setPassword(e.target.value)}
-                    placeholder="Enter admin password (min. 4 characters)"
+                    placeholder="Enter admin password (min. 8 characters)"
+                    minLength={8}
                     className="w-full pl-9 pr-4 py-2.5 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-white"
                   />
                 </div>

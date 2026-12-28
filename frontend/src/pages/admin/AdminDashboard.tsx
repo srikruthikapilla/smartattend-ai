@@ -762,7 +762,13 @@ export const AdminDashboard: React.FC = () => {
                           {student.hallTicketNo || 'Pending'}
                         </td>
                         <td className="p-3 text-slate-500 dark:text-slate-400">
-                          {student.email}
+                          {student.email ? (
+                            student.email
+                          ) : (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20">
+                              Pending first login
+                            </span>
+                          )}
                         </td>
                         <td className="p-3 text-slate-700 dark:text-slate-300 font-semibold font-mono">
                           {normalizeAcademicValue(student.branch) || 'Unassigned'}

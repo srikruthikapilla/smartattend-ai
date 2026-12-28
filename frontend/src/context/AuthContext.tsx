@@ -62,7 +62,7 @@ interface AuthContextType {
   insertStudent(
     data: {
       name: string;
-      email: string;
+      email?: string;
       hallTicketNo: string;
       branch: string;
       section: string;
@@ -76,7 +76,7 @@ interface AuthContextType {
   bulkInsertStudents(
     students: Array<{
       name: string;
-      email: string;
+      email?: string;
       hallTicketNo: string;
       branch: string;
       section: string;
@@ -493,7 +493,7 @@ export const AuthProvider: React.FC<{
   const insertStudent = async (
     data: {
       name: string;
-      email: string;
+      email?: string;
       hallTicketNo: string;
       branch: string;
       section: string;
@@ -504,8 +504,8 @@ export const AuthProvider: React.FC<{
     }
   ): Promise<UserProfile> => {
     const cleanEmail = (data.email || '').toLowerCase().trim();
-    if (!cleanEmail || !cleanEmail.includes('@') || !cleanEmail.includes('.')) {
-      throw new Error("A valid student email address is mandatory.");
+    if (cleanEmail && (!cleanEmail.includes('@') || !cleanEmail.includes('.'))) {
+      throw new Error("If provided, student email must be a valid email address.");
     }
     const formattedHT = data.hallTicketNo.trim().toUpperCase();
     let uid = crypto.randomUUID();
@@ -534,7 +534,7 @@ export const AuthProvider: React.FC<{
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({
-          email: cleanEmail,
+          email: cleanEmail || null,
           name: data.name.trim(),
           hall_ticket_no: formattedHT,
           branch: data.branch,
@@ -558,7 +558,7 @@ export const AuthProvider: React.FC<{
   const bulkInsertStudents = async (
     students: Array<{
       name: string;
-      email: string;
+      email?: string;
       hallTicketNo: string;
       branch: string;
       section: string;
@@ -577,17 +577,20 @@ export const AuthProvider: React.FC<{
       headers: getAuthHeaders(),
       credentials: 'include',
       body: JSON.stringify({
-        students: students.map(student => ({
-          name: student.name.trim(),
-          email: student.email.trim().toLowerCase(),
-          hall_ticket_no: student.hallTicketNo.trim().toUpperCase(),
-          branch: student.branch,
-          section: student.section,
-          year: String(student.year),
-          semester: String(student.semester || 1),
-          phone: student.phone || null,
-          status: student.status || 'approved'
-        }))
+        students: students.map(student => {
+          const em = (student.email || '').trim().toLowerCase();
+          return {
+            name: student.name.trim(),
+            ...(em ? { email: em } : {}),
+            hall_ticket_no: student.hallTicketNo.trim().toUpperCase(),
+            branch: student.branch,
+            section: student.section,
+            year: String(student.year),
+            semester: String(student.semester || 1),
+            phone: student.phone || null,
+            status: student.status || 'approved'
+          };
+        })
       })
     });
 

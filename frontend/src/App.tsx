@@ -16,7 +16,6 @@ import { ManualAttendanceAdmin } from './pages/admin/ManualAttendanceAdmin';
 import { FacultyDashboard } from './pages/faculty/FacultyDashboard';
 import { AnalyticsPage } from './pages/AnalyticsPage';
 import { ReportsPage } from './pages/ReportsPage';
-import { PublicCheckin } from './pages/PublicCheckin';
 import { LiveAttendance } from './pages/LiveAttendance';
 import { StudentDashboard } from './pages/student/StudentDashboard';
 
@@ -114,9 +113,9 @@ export const App: React.FC = () => {
 
   return (
     <Routes>
-      {/* ── Public Student Kiosk — Fully Standalone (NO sidebar, NO header) ── */}
-      <Route path="/checkin" element={<PublicCheckin />} />
-      <Route path="/student/checkin" element={<Navigate to="/checkin" replace />} />
+      {/* ── Check-in redirects to Student Login (authenticated check-in lives in Student Dashboard) ── */}
+      <Route path="/checkin" element={<Navigate to="/student/login" replace />} />
+      <Route path="/student/checkin" element={<Navigate to="/student/login" replace />} />
       <Route path="/register/student" element={<Navigate to="/student/login" replace />} />
       <Route path="/student/register" element={<Navigate to="/student/login" replace />} />
       <Route path="/register/admin" element={<ProtectedRoute allowedRoles={['admin']}><AdminRegister /></ProtectedRoute>} />

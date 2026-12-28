@@ -10,9 +10,7 @@ import {
   AlertCircle,
   AlertTriangle,
   FileCheck,
-  X,
   Sparkles,
-  HelpCircle
 } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { useAuth } from '../../context/AuthContext';
@@ -36,16 +34,14 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
   const { insertStudent, bulkInsertStudents } = useAuth();
   const [activeTab, setActiveTab] = useState<'single' | 'bulk'>('single');
 
-  // Single Student Form State
+  // Single Student Form State (no Gmail needed — student enters & verifies Gmail on first login)
   const [singleForm, setSingleForm] = useState({
     name: '',
-    email: '',
     hallTicketNo: '',
     branch: defaultBranch,
     section: defaultSection,
     year: defaultYear,
     semester: 1,
-    phone: '',
     status: 'approved' as 'approved' | 'pending'
   });
   const [singleLoading, setSingleLoading] = useState(false);
@@ -61,55 +57,46 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
   const [bulkError, setBulkError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Format Hall Ticket when entered
   const handleHTChange = (ht: string) => {
-    const formatted = ht.toUpperCase();
     setSingleForm(prev => ({
       ...prev,
-      hallTicketNo: formatted
+      hallTicketNo: ht.toUpperCase()
     }));
   };
 
-  // Submit Single Student
   const handleSingleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSingleError(null);
     setSingleSuccess(null);
 
-    const cleanEmail = singleForm.email.trim().toLowerCase();
-    if (!cleanEmail || !cleanEmail.includes('@') || !cleanEmail.includes('.')) {
-      setSingleError('Student email is mandatory and must be a valid email address.');
+    const ht = singleForm.hallTicketNo.trim().toUpperCase();
+    if (!isValidHallTicketNo(ht)) {
+      setSingleError('Invalid Hall Ticket / Roll No (must be 9 or 10 alphanumeric characters starting with 2).');
       return;
     }
 
     setSingleLoading(true);
-
     try {
       const created = await insertStudent({
         name: singleForm.name.trim(),
-        email: cleanEmail,
-        hallTicketNo: singleForm.hallTicketNo.trim().toUpperCase(),
+        hallTicketNo: ht,
         branch: singleForm.branch,
         section: singleForm.section,
         year: Number(singleForm.year),
         semester: Number(singleForm.semester),
-        phone: singleForm.phone.trim(),
         status: singleForm.status
       });
 
-      setSingleSuccess(`Student ${created.name} (${created.hallTicketNo}) added successfully!`);
+      setSingleSuccess(`Student ${created.name} (${created.hallTicketNo}) added! They will verify their Gmail on first login.`);
       confetti({ particleCount: 60, spread: 60, origin: { y: 0.6 } });
 
-      // Reset form
       setSingleForm({
         name: '',
-        email: '',
         hallTicketNo: '',
         branch: defaultBranch,
         section: defaultSection,
         year: defaultYear,
         semester: 1,
-        phone: '',
         status: 'approved'
       });
     } catch (err: any) {
@@ -147,14 +134,12 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
         const errors: string[] = [];
 
         rows.forEach((row, idx) => {
-          // Normalize column keys (case-insensitive & whitespace trimmed)
           const normalized: Record<string, any> = {};
           Object.keys(row).forEach(k => {
             const cleanKey = k.toLowerCase().replace(/[^a-z0-9]/g, '');
             normalized[cleanKey] = row[k];
           });
 
-          // Flexible header resolution for Hall Ticket / Roll Number
           const rawHT = (
             normalized['rollnumber'] ||
             normalized['rollno'] ||
@@ -171,7 +156,6 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
             ''
           ).toString().trim().toUpperCase();
 
-          // Flexible header resolution for Student Name
           const name = (
             normalized['name'] ||
             normalized['fullname'] ||
@@ -183,7 +167,6 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
             ''
           ).toString().trim();
 
-          // Flexible header resolution for Branch / Department
           const branch = (
             normalized['branch'] ||
             normalized['department'] ||
@@ -193,7 +176,6 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
             defaultBranch
           ).toString().trim().toUpperCase();
 
-          // Flexible header resolution for Section
           let rawSec = (
             normalized['section'] ||
             normalized['sec'] ||
@@ -203,23 +185,20 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
           if (!rawSec || rawSec === 'NONE' || rawSec === 'NULL' || rawSec === 'UNDEFINED') {
             rawSec = defaultSection || 'A';
           }
-          const section = rawSec;
 
-          // Flexible header resolution for Year
           const rawYear = (
             normalized['year'] ||
             normalized['classyear'] ||
             normalized['yr'] ||
             defaultYear
           ).toString().trim().toUpperCase();
-          let year = 3;
+          let year = defaultYear || 3;
           if (rawYear === '1' || rawYear === 'I' || rawYear === 'FIRST') year = 1;
           else if (rawYear === '2' || rawYear === 'II' || rawYear === 'SECOND') year = 2;
           else if (rawYear === '3' || rawYear === 'III' || rawYear === 'THIRD') year = 3;
           else if (rawYear === '4' || rawYear === 'IV' || rawYear === 'FOURTH') year = 4;
           else if (!isNaN(Number(rawYear)) && Number(rawYear) > 0) year = Number(rawYear);
 
-          // Flexible header resolution for Semester
           const rawSem = (
             normalized['semester'] ||
             normalized['sem'] ||
@@ -230,49 +209,23 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
           if (rawSem === '2' || rawSem === 'II' || rawSem === 'SECOND') semester = 2;
           else if (!isNaN(Number(rawSem)) && Number(rawSem) > 0) semester = Number(rawSem);
 
-          // Flexible header resolution for Phone
-          const phone = (
-            normalized['phone'] ||
-            normalized['mobile'] ||
-            normalized['contact'] ||
-            normalized['phoneno'] ||
-            normalized['cell'] ||
-            ''
-          ).toString().trim();
-
-          // Flexible header resolution for Email
-          const email = (
-            normalized['email'] ||
-            normalized['emailaddress'] ||
-            normalized['mail'] ||
-            normalized['studentemail'] ||
-            ''
-          ).toString().trim().toLowerCase();
-
           if (!name || !rawHT) {
-            errors.push(`Row ${idx + 2}: Missing required Name or Roll Number / Hall Ticket`);
-            return;
-          }
-
-          if (!email || !email.includes('@') || !email.includes('.')) {
-            errors.push(`Row ${idx + 2}: Student email is mandatory. Missing or invalid email for "${rawHT}" (${name})`);
+            errors.push(`Row ${idx + 2}: Missing required Name or Hall Ticket No`);
             return;
           }
 
           if (!isValidHallTicketNo(rawHT)) {
-            errors.push(`Row ${idx + 2}: Invalid Roll Number / Hall Ticket "${rawHT}" (must be 9 or 10 alphanumeric characters starting with 2)`);
+            errors.push(`Row ${idx + 2}: Invalid Hall Ticket "${rawHT}" (must be 9 or 10 alphanumeric characters starting with 2)`);
             return;
           }
 
           validList.push({
             name,
             hallTicketNo: rawHT,
-            email,
             branch,
-            section,
+            section: rawSec,
             year,
             semester,
-            phone,
             status: 'approved'
           });
         });
@@ -286,7 +239,6 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
     reader.readAsArrayBuffer(uploadedFile);
   };
 
-  // Submit Bulk Students
   const handleBulkSubmit = async () => {
     if (parsedStudents.length === 0) return;
     setBulkLoading(true);
@@ -313,42 +265,44 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
     }
   };
 
-  // Download Sample Template
+  // Rearranged clean template — NO Email, NO Phone (students verify Gmail on first login)
   const handleDownloadTemplate = (format: 'xlsx' | 'csv') => {
     const sampleData = [
       {
         'Hall Ticket No': '24M61A6601',
         'Full Name': 'K. Rahul Kumar',
-        'Email': 'rahul.kumar@gmail.com',
         'Branch': 'CSE',
         'Section': 'A',
         'Year': 3,
-        'Semester': 1,
-        'Phone': '9876543210'
+        'Semester': 1
       },
       {
         'Hall Ticket No': '24M61A6602',
         'Full Name': 'M. Sneha Reddy',
-        'Email': 'sneha.reddy@gmail.com',
         'Branch': 'AI',
         'Section': 'A',
         'Year': 3,
-        'Semester': 1,
-        'Phone': '9876543211'
+        'Semester': 1
       },
       {
         'Hall Ticket No': '24M61A6603',
         'Full Name': 'P. Sai Teja',
-        'Email': 'sai.teja@gmail.com',
         'Branch': 'DS',
         'Section': 'B',
         'Year': 3,
-        'Semester': 1,
-        'Phone': '9876543212'
+        'Semester': 1
       }
     ];
 
     const ws = XLSX.utils.json_to_sheet(sampleData);
+    ws['!cols'] = [
+      { wch: 16 }, // Hall Ticket No
+      { wch: 24 }, // Full Name
+      { wch: 10 }, // Branch
+      { wch: 10 }, // Section
+      { wch: 8 },  // Year
+      { wch: 10 }, // Semester
+    ];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Students');
 
@@ -361,54 +315,58 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Insert & Import Students" maxWidth="2xl">
-      <div className="space-y-6">
-
-        {/* Navigation Switch Tabs */}
-        <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-2xl text-xs font-bold font-heading">
+      <div className="space-y-5">
+        {/* Tabs */}
+        <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 dark:bg-surface-dim rounded-2xl text-xs font-bold font-heading">
           <button
             type="button"
             onClick={() => setActiveTab('single')}
-            className={`py-2.5 rounded-xl flex items-center justify-center gap-2 transition ${activeTab === 'single'
-              ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
-              : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
+            className={`min-h-[44px] py-2 rounded-xl flex items-center justify-center gap-2 transition ${
+              activeTab === 'single'
+                ? 'bg-white dark:bg-surface-card-dark text-slate-900 dark:text-white shadow-xs'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
           >
-            <UserPlus className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-            <span>Single Student Entry</span>
+            <UserPlus className="w-4 h-4 text-accent" />
+            <span>Single Entry</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab('bulk')}
-            className={`py-2.5 rounded-xl flex items-center justify-center gap-2 transition ${activeTab === 'bulk'
-              ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
-              : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
+            className={`min-h-[44px] py-2 rounded-xl flex items-center justify-center gap-2 transition ${
+              activeTab === 'bulk'
+                ? 'bg-white dark:bg-surface-card-dark text-slate-900 dark:text-white shadow-xs'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
           >
-            <FileSpreadsheet className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-            <span>Excel / CSV Bulk Upload</span>
+            <FileSpreadsheet className="w-4 h-4 text-accent" />
+            <span>Excel / CSV Bulk</span>
           </button>
         </div>
 
         {/* ── TAB 1: SINGLE STUDENT FORM ── */}
         {activeTab === 'single' && (
           <form onSubmit={handleSingleSubmit} className="space-y-4">
+            <div className="rounded-xl border border-accent/20 bg-accent-muted px-3.5 py-2.5 text-[11px] text-accent-dark dark:text-accent-light">
+              Students do <strong>not</strong> need a Gmail here — they enter and verify their own Gmail with Google on first login.
+            </div>
+
             {singleSuccess && (
-              <div className="p-3.5 rounded-xl bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800 text-teal-700 dark:text-teal-300 text-xs flex items-center gap-2">
+              <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
                 <span>{singleSuccess}</span>
               </div>
             )}
 
             {singleError && (
-              <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-xs flex items-center gap-2">
+              <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 flex-shrink-0" />
                 <span>{singleError}</span>
               </div>
             )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {/* Hall Ticket Number */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1 font-heading">
                   Hall Ticket / Roll No *
@@ -420,12 +378,11 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
                   placeholder="24M61A6601"
                   required
                   maxLength={10}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 uppercase font-mono"
+                  className="input-premium min-h-[44px] uppercase font-mono"
                 />
-                <p className="text-[10px] text-slate-400 mt-1">Format: 10 characters</p>
+                <p className="text-[10px] text-slate-400 mt-1">9–10 characters starting with 2</p>
               </div>
 
-              {/* Full Name */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1 font-heading">
                   Student Full Name *
@@ -436,42 +393,12 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
                   onChange={(e) => setSingleForm({ ...singleForm, name: e.target.value })}
                   placeholder="e.g. Rahul Kumar"
                   required
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-
-              {/* Student Email */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1 font-heading">
-                  Student Email *
-                </label>
-                <input
-                  type="email"
-                  value={singleForm.email}
-                  onChange={(e) => setSingleForm({ ...singleForm, email: e.target.value })}
-                  placeholder="student@gmail.com"
-                  required
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-
-              {/* Contact Phone */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1 font-heading">
-                  Phone Number (Optional)
-                </label>
-                <input
-                  type="tel"
-                  value={singleForm.phone}
-                  onChange={(e) => setSingleForm({ ...singleForm, phone: e.target.value })}
-                  placeholder="9876543210"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500"
+                  className="input-premium min-h-[44px]"
                 />
               </div>
             </div>
 
-            {/* Academic Hierarchy Selection */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1 font-heading">
                   Branch
@@ -479,7 +406,7 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
                 <select
                   value={singleForm.branch}
                   onChange={(e) => setSingleForm({ ...singleForm, branch: e.target.value })}
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs font-semibold focus:ring-2 focus:ring-blue-500"
+                  className="input-premium min-h-[44px] text-xs font-semibold"
                 >
                   <option value="CSE">CSE</option>
                   <option value="AI">AI</option>
@@ -494,7 +421,7 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
                 <select
                   value={singleForm.section}
                   onChange={(e) => setSingleForm({ ...singleForm, section: e.target.value })}
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs font-semibold focus:ring-2 focus:ring-blue-500"
+                  className="input-premium min-h-[44px] text-xs font-semibold"
                 >
                   <option value="A">Section A</option>
                   <option value="B">Section B</option>
@@ -510,7 +437,7 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
                 <select
                   value={singleForm.year}
                   onChange={(e) => setSingleForm({ ...singleForm, year: Number(e.target.value) })}
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs font-semibold focus:ring-2 focus:ring-blue-500"
+                  className="input-premium min-h-[44px] text-xs font-semibold"
                 >
                   <option value={1}>1st Year</option>
                   <option value={2}>2nd Year</option>
@@ -526,7 +453,7 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
                 <select
                   value={singleForm.semester}
                   onChange={(e) => setSingleForm({ ...singleForm, semester: Number(e.target.value) })}
-                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-xs font-semibold focus:ring-2 focus:ring-blue-500"
+                  className="input-premium min-h-[44px] text-xs font-semibold"
                 >
                   <option value={1}>Sem 1</option>
                   <option value={2}>Sem 2</option>
@@ -534,33 +461,31 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
               </div>
             </div>
 
-            {/* Approval Status Toggle */}
-            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-between">
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-surface-dim border border-slate-200 dark:border-white/[0.08] flex items-center justify-between gap-3">
               <div>
-                <p className="text-xs font-bold text-slate-800 dark:text-slate-200">Immediate Approval Status</p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">Allow instant attendance check-in without waiting for approval</p>
+                <p className="text-xs font-bold text-slate-800 dark:text-slate-200">Immediate Approval</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">Allow student to sign in right away</p>
               </div>
               <input
                 type="checkbox"
                 checked={singleForm.status === 'approved'}
                 onChange={(e) => setSingleForm({ ...singleForm, status: e.target.checked ? 'approved' : 'pending' })}
-                className="w-4 h-4 text-blue-600 rounded border-slate-300"
+                className="w-4 h-4 rounded"
               />
             </div>
 
-            {/* Action Buttons */}
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                className="btn-outline min-h-[44px]"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={singleLoading}
-                className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-500 transition shadow-sm flex items-center gap-2 font-heading disabled:opacity-50"
+                className="btn-primary min-h-[44px] px-5 disabled:opacity-50"
               >
                 {singleLoading ? 'Adding...' : 'Add Student'}
               </button>
@@ -570,17 +495,15 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
 
         {/* ── TAB 2: EXCEL / CSV BULK IMPORT ── */}
         {activeTab === 'bulk' && (
-          <div className="space-y-5">
-
-            {/* Template Download Row */}
-            <div className="p-4 rounded-2xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-4">
+            <div className="p-4 rounded-2xl bg-accent-muted border border-accent/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-0.5">
-                <p className="text-xs font-bold text-blue-900 dark:text-blue-200 flex items-center gap-1.5 font-heading">
-                  <Sparkles className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                  Excel & CSV Format Templates
+                <p className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5 font-heading">
+                  <Sparkles className="w-3.5 h-3.5 text-accent" />
+                  Excel & CSV Import Templates
                 </p>
-                <p className="text-[11px] text-blue-700 dark:text-blue-300/80">
-                  Download ready-made template with pre-formatted headers and sample rows.
+                <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                  Columns: Hall Ticket No, Full Name, Branch, Section, Year, Semester. Gmail verification happens on first login.
                 </p>
               </div>
 
@@ -588,26 +511,25 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
                 <button
                   type="button"
                   onClick={() => handleDownloadTemplate('xlsx')}
-                  className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold flex items-center gap-1.5 transition shadow-xs"
+                  className="btn-primary min-h-[38px]"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>.XLSX Template</span>
+                  <span>.XLSX</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => handleDownloadTemplate('csv')}
-                  className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center gap-1.5 transition shadow-xs"
+                  className="btn-outline min-h-[38px]"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>.CSV Template</span>
+                  <span>.CSV</span>
                 </button>
               </div>
             </div>
 
-            {/* Drag & Drop Upload Zone */}
             <div
               onClick={() => fileInputRef.current?.click()}
-              className="border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-blue-500 dark:hover:border-blue-400 rounded-3xl p-6 text-center cursor-pointer bg-slate-50/50 dark:bg-slate-900/50 transition-all group"
+              className="border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-accent rounded-2xl p-6 text-center cursor-pointer bg-slate-50/50 dark:bg-surface-dim/40 transition-all group"
             >
               <input
                 ref={fileInputRef}
@@ -616,44 +538,41 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
                 onChange={handleFileUpload}
                 className="hidden"
               />
-              <div className="w-12 h-12 rounded-2xl bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center mx-auto mb-3 group-hover:scale-110 transition-transform">
+              <div className="w-12 h-12 rounded-2xl bg-accent-muted text-accent flex items-center justify-center mx-auto mb-3 group-hover:scale-105 transition-transform">
                 <Upload className="w-6 h-6" />
               </div>
               <p className="text-sm font-bold text-slate-800 dark:text-slate-200 font-heading">
-                {file ? file.name : 'Click or Drag & Drop Excel / CSV file here'}
+                {file ? file.name : 'Click or drop Excel / CSV file here'}
               </p>
               <p className="text-xs text-slate-400 mt-1">
-                Supports Microsoft Excel (.xlsx, .xls) and Comma-Separated Values (.csv)
+                Supports .xlsx, .xls, and .csv
               </p>
             </div>
 
-            {/* Bulk Success Notice */}
             {bulkSuccess && (
-              <div className="p-4 rounded-2xl bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800 text-teal-800 dark:text-teal-200 text-xs space-y-1">
+              <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs space-y-1">
                 <div className="flex items-center gap-2 font-bold font-heading">
-                  <CheckCircle2 className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-                  <span>Bulk Import Completed Successfully!</span>
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>Bulk Import Completed!</span>
                 </div>
-                <p className="text-[11px] text-teal-700 dark:text-teal-300">
-                  Added <strong>{bulkSuccess.added}</strong> new student(s). {bulkSuccess.duplicates > 0 && `(Skipped ${bulkSuccess.duplicates} existing duplicates)`}
+                <p className="text-[11px]">
+                  Added <strong>{bulkSuccess.added}</strong> new student(s). {bulkSuccess.duplicates > 0 && `(Updated ${bulkSuccess.duplicates} existing)`}
                 </p>
               </div>
             )}
 
-            {/* Bulk Error Alert */}
             {bulkError && (
-              <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-xs flex items-center gap-2">
+              <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 flex-shrink-0" />
                 <span>{bulkError}</span>
               </div>
             )}
 
-            {/* Parse Warnings */}
             {parseErrors.length > 0 && (
-              <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs space-y-1 max-h-32 overflow-y-auto">
+              <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-800 dark:text-amber-300 text-xs space-y-1 max-h-32 overflow-y-auto">
                 <p className="font-bold flex items-center gap-1.5">
-                  <AlertTriangle className="w-3.5 h-3.5 text-amber-600 flex-shrink-0" />
-                  <span>{parseErrors.length} row(s) had formatting issues:</span>
+                  <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
+                  <span>{parseErrors.length} row(s) had issues:</span>
                 </p>
                 <ul className="list-disc pl-5 text-[11px] space-y-0.5">
                   {parseErrors.slice(0, 5).map((err, i) => (
@@ -664,30 +583,27 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
               </div>
             )}
 
-            {/* Parsed Preview Table */}
             {parsedStudents.length > 0 && (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider font-heading flex items-center gap-1.5">
-                    <FileCheck className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-                    <span>Parsed Roster Preview ({parsedStudents.length} Students Ready)</span>
-                  </p>
-                </div>
+              <div className="space-y-3">
+                <p className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider font-heading flex items-center gap-1.5">
+                  <FileCheck className="w-4 h-4 text-accent" />
+                  <span>Preview ({parsedStudents.length} Students Ready)</span>
+                </p>
 
-                <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden max-h-48 overflow-y-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 uppercase font-heading text-[10px]">
+                <div className="border border-slate-200 dark:border-white/[0.08] rounded-xl overflow-x-auto max-h-48 overflow-y-auto">
+                  <table className="w-full text-left text-xs min-w-[440px]">
+                    <thead className="bg-slate-50 dark:bg-surface-dim text-slate-500 dark:text-slate-400 uppercase font-heading text-[10px]">
                       <tr>
-                        <th className="px-3 py-2">Hall Ticket / Roll No</th>
+                        <th className="px-3 py-2">Hall Ticket No</th>
                         <th className="px-3 py-2">Student Name</th>
                         <th className="px-3 py-2">Branch</th>
                         <th className="px-3 py-2">Section</th>
                         <th className="px-3 py-2">Year / Sem</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
                       {parsedStudents.slice(0, 8).map((s, idx) => (
-                        <tr key={idx} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50">
+                        <tr key={idx}>
                           <td className="px-3 py-1.5 font-mono font-bold text-slate-900 dark:text-white">{s.hallTicketNo}</td>
                           <td className="px-3 py-1.5 font-semibold text-slate-800 dark:text-slate-200">{s.name}</td>
                           <td className="px-3 py-1.5 text-slate-500 font-bold">{s.branch}</td>
@@ -699,39 +615,30 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
                   </table>
                 </div>
 
-                {parsedStudents.length > 8 && (
-                  <p className="text-[11px] text-slate-400 text-right">
-                    Showing first 8 of {parsedStudents.length} parsed records
-                  </p>
-                )}
-
-                {/* Confirm Import Button */}
-                <div className="flex items-center justify-end gap-3 pt-2">
+                <div className="flex items-center justify-end gap-3 pt-1">
                   <button
                     type="button"
                     onClick={() => {
                       setParsedStudents([]);
                       setFile(null);
                     }}
-                    className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                    className="btn-outline min-h-[40px]"
                   >
-                    Clear Roster
+                    Clear
                   </button>
                   <button
                     type="button"
                     onClick={handleBulkSubmit}
                     disabled={bulkLoading}
-                    className="px-6 py-2.5 rounded-xl text-xs font-bold text-white bg-teal-600 hover:bg-teal-500 transition shadow-sm flex items-center gap-2 font-heading disabled:opacity-50"
+                    className="btn-primary min-h-[40px] px-5 disabled:opacity-50"
                   >
-                    {bulkLoading ? 'Importing Roster...' : `Confirm & Import ${parsedStudents.length} Students`}
+                    {bulkLoading ? 'Importing...' : `Import ${parsedStudents.length} Students`}
                   </button>
                 </div>
               </div>
             )}
-
           </div>
         )}
-
       </div>
     </Modal>
   );

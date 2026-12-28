@@ -142,7 +142,7 @@ class AdminDirectResetRequest(BaseModel):
     new_password: str
 
 class RegisterUserRequest(BaseModel):
-    email: str
+    email: Optional[str] = None
     name: str
     role: str = "student"
     password: Optional[str] = None
@@ -176,7 +176,7 @@ class UpdateUserRequest(BaseModel):
     college: Optional[str] = None
 
 class BulkStudentItem(BaseModel):
-    email: str
+    email: Optional[str] = None
     name: str
     hall_ticket_no: Optional[str] = None
     branch: Optional[str] = None
@@ -432,7 +432,7 @@ def register_user(
     - role='faculty': Inserts into faculty table with bcrypt hash (admin caller required).
     - role='student': Inserts into students table without password (public or admin).
     """
-    clean_email = payload.email.strip().lower()
+    clean_email = (payload.email or "").strip().lower() or None
     clean_ht = payload.hall_ticket_no.strip().upper() if payload.hall_ticket_no else None
     is_admin = bool(caller and caller.get("role", "").lower() == "admin")
 
@@ -528,21 +528,22 @@ def register_user(
         db.refresh(new_faculty)
         return {"success": True, "user": new_faculty.to_dict(), "action": "created"}
 
-    # 3. Student Registration (Passwordless Roster Record)
+    # 3. Student Registration (Passwordless Roster Record — Gmail verified on first login)
     else:
-        if not clean_email or "@" not in clean_email or "." not in clean_email.split("@")[-1]:
+        if clean_email and ("@" not in clean_email or "." not in clean_email.split("@")[-1]):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="A valid student email address is strictly mandatory."
+                detail="If provided, student email must be a valid email address."
             )
 
         if not clean_ht:
             raise HTTPException(status_code=400, detail="Hall ticket number is required for student registration.")
 
-        existing = db.query(Student).filter(
-            (func.upper(Student.hall_ticket_no) == clean_ht) |
-            (func.lower(Student.email) == clean_email)
-        ).first()
+        filters = [func.upper(Student.hall_ticket_no) == clean_ht]
+        if clean_email:
+            filters.append(func.lower(Student.email) == clean_email)
+
+        existing = db.query(Student).filter(or_(*filters)).first()
 
         if existing:
             if not is_admin:
@@ -551,6 +552,8 @@ def register_user(
                     detail=f"Student account '{clean_ht}' already exists."
                 )
             existing.name = payload.name
+            if clean_email is not None:
+                existing.email = clean_email
             existing.phone = payload.phone
             existing.branch = payload.branch or existing.branch
             existing.section = payload.section or existing.section
@@ -760,22 +763,25 @@ def bulk_upsert_users(
     now_dt = datetime.now(timezone.utc)
 
     for st in payload.students:
-        clean_email = (st.email or "").strip().lower()
+        raw_email = (st.email or "").strip().lower()
+        clean_email = raw_email if (raw_email and "@" in raw_email and "." in raw_email.split("@")[-1]) else None
         clean_ht = st.hall_ticket_no.strip().upper() if st.hall_ticket_no else None
 
-        if not clean_email or "@" not in clean_email or not clean_ht:
+        if not clean_ht or not (st.name or "").strip():
             continue
 
-        existing = db.query(Student).filter(
-            (func.upper(Student.hall_ticket_no) == clean_ht) |
-            (func.lower(Student.email) == clean_email)
-        ).first()
+        filters = [func.upper(Student.hall_ticket_no) == clean_ht]
+        if clean_email:
+            filters.append(func.lower(Student.email) == clean_email)
+
+        existing = db.query(Student).filter(or_(*filters)).first()
 
         if existing:
             duplicate_count += 1
             existing.name = st.name
             existing.hall_ticket_no = clean_ht
-            existing.email = clean_email
+            if clean_email is not None:
+                existing.email = clean_email
             existing.phone = st.phone or existing.phone
             existing.branch = st.branch or existing.branch
             existing.section = st.section or existing.section

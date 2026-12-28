@@ -50,6 +50,13 @@ const DESIGNATIONS = [
 
 const COMMON_BRANCHES = ['CSE', 'AI', 'DS'];
 
+function generateTempPassword(length = 14): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%&*';
+  const bytes = new Uint8Array(length);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, b => chars[b % chars.length]).join('');
+}
+
 export const FacultyModal: React.FC<FacultyModalProps> = ({
   isOpen,
   onClose,
@@ -63,7 +70,7 @@ export const FacultyModal: React.FC<FacultyModalProps> = ({
   // Single Faculty Form State
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('faculty@123');
+  const [password, setPassword] = useState(() => generateTempPassword());
   const [phone, setPhone] = useState('');
   const [department, setDepartment] = useState(DEPARTMENTS[0]);
   const [designation, setDesignation] = useState(DESIGNATIONS[2]);
@@ -102,7 +109,7 @@ export const FacultyModal: React.FC<FacultyModalProps> = ({
     } else {
       setName('');
       setEmail('');
-      setPassword('faculty@123');
+      setPassword(generateTempPassword());
       setPhone('');
       setDepartment(DEPARTMENTS[0]);
       setDesignation(DESIGNATIONS[2]);
@@ -145,6 +152,10 @@ export const FacultyModal: React.FC<FacultyModalProps> = ({
       setError('Please enter a valid institutional email address.');
       return;
     }
+    if (!isEditMode && password.trim().length < 8) {
+      setError('Initial password must be at least 8 characters long.');
+      return;
+    }
 
     setLoading(true);
     try {
@@ -172,7 +183,7 @@ export const FacultyModal: React.FC<FacultyModalProps> = ({
             assignedBranch,
             assignedSections: sections
           },
-          password.trim() || 'faculty@123'
+          password.trim()
         );
         await refreshUsers();
         setSuccessMsg('Faculty member added and registered successfully!');
@@ -293,8 +304,7 @@ export const FacultyModal: React.FC<FacultyModalProps> = ({
             department: dept,
             designation: desig,
             assignedBranch: branch,
-            assignedSections: parsedSections.length > 0 ? parsedSections : ['A', 'B'],
-            password: 'faculty@123'
+            assignedSections: parsedSections.length > 0 ? parsedSections : ['A', 'B']
           });
         });
 
@@ -486,16 +496,30 @@ export const FacultyModal: React.FC<FacultyModalProps> = ({
             {/* Password */}
             {!isEditMode && (
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5 font-heading">
-                  Initial Login Password <span className="text-slate-400 text-[10px] lowercase">(default: faculty@123)</span>
-                </label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider font-heading">
+                    Temporary Password <span className="text-slate-400 text-[10px] lowercase">(min. 8 characters)</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setPassword(generateTempPassword())}
+                    className="text-[11px] font-semibold text-accent hover:underline"
+                  >
+                    Regenerate
+                  </button>
+                </div>
                 <input
                   type="text"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="faculty@123"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 focus:outline-none transition-all placeholder:text-slate-400 font-mono"
+                  minLength={8}
+                  required
+                  placeholder="Enter temporary password (min. 8 chars)"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-accent/40 focus:border-accent focus:outline-none transition-all placeholder:text-slate-400 font-mono"
                 />
+                <p className="text-[10px] text-slate-400 mt-1">
+                  Auto-generated securely. Share it with the faculty member so they can sign in and change it.
+                </p>
               </div>
             )}
 

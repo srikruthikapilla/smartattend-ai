@@ -20,6 +20,8 @@ export function ClassClubManager({ isOpen, onClose, state }: {
   const [search, setSearch] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [uploadIds, setUploadIds] = useState<string[]>([]);
+  const [unmatched, setUnmatched] = useState<string[]>([]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -29,7 +31,57 @@ export function ClassClubManager({ isOpen, onClose, state }: {
   useEffect(() => {
     setChosen([]);
     setSearch('');
+    setUploadIds([]);
+    setUnmatched([]);
   }, [selectedId]);
+
+  const readRoster = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    setUploadIds([]);
+    setUnmatched([]);
+    setMessage('');
+    if (!file || !group) return;
+    try {
+      const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(workbook.Sheets[workbook.SheetNames[0]], { defval: '', raw: false });
+      const tickets = new Set<string>();
+      for (const row of rows) {
+        const normalized: Record<string, string> = {};
+        Object.entries(row).forEach(([key, value]) => {
+          normalized[key.toLowerCase().replace(/[^a-z0-9]/g, '')] = String(value).trim().toUpperCase();
+        });
+        const ticket = normalized.hallticketno || normalized.hallticket || normalized.rollno || normalized.rollnumber;
+        if (ticket) tickets.add(ticket);
+      }
+      const byTicket = new Map(directory.map(s => [s.hall_ticket_no.toUpperCase(), s.id]));
+      const members = new Set(group.students.map(s => s.id));
+      setUploadIds([...tickets].map(t => byTicket.get(t)).filter((id): id is string => Boolean(id) && !members.has(id!)));
+      setUnmatched([...tickets].filter(t => !byTicket.has(t)));
+      if (!tickets.size) setMessage('No hall ticket column or values found.');
+      else if (![...tickets].some(t => byTicket.has(t))) setMessage('No existing students matched.');
+    } catch { setMessage('Could not read this spreadsheet.'); }
+    finally { event.target.value = ''; }
+  };
+
+  const addUploaded = async () => {
+    if (!group || !uploadIds.length) return;
+    setBusy(true);
+    try {
+      update(await request('/' + group.id + '/members', {
+        method: 'POST', body: JSON.stringify({ student_ids: uploadIds }),
+      }));
+      setMessage('Matched students added to this roster.');
+      setUploadIds([]);
+      setUnmatched([]);
+    } catch (e) { setMessage((e as Error).message); }
+    finally { setBusy(false); }
+  };
+
+  const downloadTemplate = () => {
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([['Hall Ticket No', 'Student Name']]), 'Students');
+    XLSX.writeFile(book, 'class-club-roster-template.xlsx');
+  };
 
   const available = useMemo(() => {
     const members = new Set(group?.students.map(s => s.id));
@@ -132,6 +184,12 @@ export function ClassClubManager({ isOpen, onClose, state }: {
           {!group.students.length && <p className="text-sm text-slate-500">No students in this roster yet.</p>}
         </div>
         {group.can_edit && <>
+        <h3 className="font-semibold">Upload roster</h3>
+        <p className="text-sm text-slate-500">Match existing students by hall ticket. Email and phone are not needed.</p>
+        <button className="btn-outline" onClick={downloadTemplate}>Download roster template</button>
+        <input type="file" accept=".xlsx,.xls,.csv" onChange={readRoster} className="block w-full text-sm" />
+        {unmatched.length > 0 && <p className="text-sm text-amber-700">Unrecognized hall tickets: {unmatched.join(', ')}</p>}
+        {uploadIds.length > 0 && <button disabled={busy} className="btn-primary" onClick={addUploaded}>Add {uploadIds.length} matched students</button>}
         <h3 className="font-semibold">Select existing students</h3>
         <input className={control} placeholder="Search name or hall ticket" value={search} onChange={e => setSearch(e.target.value)} />
         <div className="space-y-1 max-h-56 overflow-y-auto">
