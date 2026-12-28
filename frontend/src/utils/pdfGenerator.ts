@@ -17,7 +17,7 @@ export function generateAttendancePDF(
   const subtitle = options.subtitle || 'Swarna Bharathi Institute of Science and Technology (SBIT)';
 
   // Header Banner
-  doc.setFillColor(30, 58, 138); // SBIT Blue
+  doc.setFillColor(13, 148, 136); // Brand Teal
   doc.rect(0, 0, 297, 26, 'F');
 
   doc.setTextColor(255, 255, 255);
@@ -55,7 +55,6 @@ export function generateAttendancePDF(
       'Student Name',
       'Hall Ticket No',
       'Branch',
-      'Sec',
       'Year',
       'Session',
       'Faculty',
@@ -72,7 +71,6 @@ export function generateAttendancePDF(
       rec.studentName,
       rec.hallTicketNo,
       rec.branch,
-      rec.section,
       rec.year,
       rec.sessionTitle || 'Campus Session',
       rec.facultyName || 'Faculty',
@@ -93,7 +91,7 @@ export function generateAttendancePDF(
     body: tableBody,
     theme: 'grid',
     headStyles: {
-      fillColor: [30, 58, 138],
+      fillColor: [13, 148, 136],
       textColor: [255, 255, 255],
       fontSize: 9,
       fontStyle: 'bold',
@@ -107,10 +105,10 @@ export function generateAttendancePDF(
       fillColor: [248, 250, 252]
     },
     columnStyles: {
-      9: { fontStyle: 'bold', halign: 'center' }
+      8: { fontStyle: 'bold', halign: 'center' }
     },
     didParseCell: (data) => {
-      if (data.section === 'body' && data.column.index === 9) {
+      if (data.section === 'body' && data.column.index === 8) {
         const val = String(data.cell.raw);
         if (val === 'PRESENT') {
           data.cell.styles.textColor = [16, 185, 129]; // emerald

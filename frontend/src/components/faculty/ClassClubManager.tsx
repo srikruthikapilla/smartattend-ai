@@ -94,7 +94,7 @@ export function ClassClubManager({ isOpen, onClose, state }: {
     event.preventDefault();
     setBusy(true);
     try {
-      const details = { name, kind, branch, section, semester: Number(semester), year: Number(year) };
+      const details = { name, kind, branch, section: '', semester: 1, year: Number(year) };
       const created: ClassClub = await request(editing && group ? '/' + group.id : '', {
         method: editing ? 'PUT' : 'POST', body: JSON.stringify(details),
       });
@@ -159,15 +159,13 @@ export function ClassClubManager({ isOpen, onClose, state }: {
         </select>
         <input className={control} required maxLength={150} placeholder="Class or club name" value={name} onChange={e => setName(e.target.value)} />
         <input className={control} required maxLength={50} placeholder="Branch" value={branch} onChange={e => setBranch(e.target.value)} />
-        <input className={control} required maxLength={10} placeholder="Section" value={section} onChange={e => setSection(e.target.value)} />
-        <input className={control} required type="number" min={1} max={12} placeholder="Semester" value={semester} onChange={e => setSemester(e.target.value)} />
         <input className={control} required type="number" min={1} max={10} placeholder="Year" value={year} onChange={e => setYear(e.target.value)} />
         <button disabled={busy} className="btn-primary">Save</button>
       </form>}
       <label className="block text-sm font-semibold">Select roster
         <select className={control} value={selectedId} onFocus={() => void state.refresh()} onChange={e => { setSelectedId(e.target.value); setMessage(''); setCreating(false); setEditing(false); }}>
           <option value="">Select a class or club</option>
-          {groups.map(g => <option key={g.id} value={g.id}>{g.kind === 'class' ? 'Class' : 'Club'} · {g.name} · {g.branch || 'Branch unset'} · Sem {g.semester || '—'} · Year {g.year || '—'}</option>)}
+          {groups.map(g => <option key={g.id} value={g.id}>{g.kind === 'class' ? 'Class' : 'Club'} · {g.name} · {g.branch || 'Branch unset'} · Year {g.year || '—'}</option>)}
         </select>
       </label>
       {group && <>

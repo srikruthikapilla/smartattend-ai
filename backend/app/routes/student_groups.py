@@ -17,8 +17,6 @@ class GroupCreate(BaseModel):
     name: str = Field(min_length=1, max_length=150)
     kind: Literal["class", "club"]
     branch: str = Field(min_length=1, max_length=50)
-    section: str = Field(min_length=1, max_length=10)
-    semester: int = Field(ge=1, le=12)
     year: int = Field(ge=1, le=10)
 
 
@@ -29,8 +27,6 @@ class MemberSelection(BaseModel):
 class GroupDetails(BaseModel):
     name: str = Field(min_length=1, max_length=150)
     branch: str = Field(min_length=1, max_length=50)
-    section: str = Field(min_length=1, max_length=10)
-    semester: int = Field(ge=1, le=12)
     year: int = Field(ge=1, le=10)
 
 
@@ -54,7 +50,7 @@ def group_data(db, group, user):
     ).filter(StudentGroupMember.group_id == group.id).order_by(Student.name).all()
     return {
         "id": str(group.id), "name": group.name, "kind": group.kind,
-        "branch": group.branch, "section": group.section, "semester": group.semester,
+        "branch": group.branch,
         "year": group.year, "can_edit": user.get("role") == "admin" or group.faculty_id == staff_id(user),
         "students": [{"id": str(s.id), "name": s.name, "hall_ticket_no": s.hall_ticket_no}
                      for s in students],
@@ -81,11 +77,10 @@ def create_group(payload: GroupCreate, user=Depends(get_current_user), db: Sessi
     name = payload.name.strip()
     if not name:
         raise HTTPException(422, "Enter a class or club name.")
-    if not payload.branch.strip() or not payload.section.strip():
-        raise HTTPException(422, "Enter a branch and section.")
+    if not payload.branch.strip():
+        raise HTTPException(422, "Enter a branch.")
     group = StudentGroup(name=name, kind=payload.kind, faculty_id=owner,
-                         branch=payload.branch.strip().upper(), section=payload.section.strip().upper(),
-                         semester=payload.semester, year=payload.year)
+                         branch=payload.branch.strip().upper(), year=payload.year)
     db.add(group)
     db.commit()
     db.refresh(group)
@@ -96,12 +91,10 @@ def create_group(payload: GroupCreate, user=Depends(get_current_user), db: Sessi
 def update_group(group_id: UUID, payload: GroupDetails, user=Depends(get_current_user),
                  db: Session = Depends(get_db)):
     group = find_group(db, group_id, user)
-    if not all(value.strip() for value in (payload.name, payload.branch, payload.section)):
-        raise HTTPException(422, "Name, branch and section are required.")
+    if not all(value.strip() for value in (payload.name, payload.branch)):
+        raise HTTPException(422, "Name and branch are required.")
     group.name = payload.name.strip()
     group.branch = payload.branch.strip().upper()
-    group.section = payload.section.strip().upper()
-    group.semester = payload.semester
     group.year = payload.year
     db.commit()
     return group_data(db, group, user)

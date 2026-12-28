@@ -44,7 +44,6 @@ def set_sio_server(sio):
 def get_or_create_valid_session_id(
     preferred_session_id: Optional[str] = None,
     branch: str = "CSM",
-    section: str = "A",
     db: Optional[Session] = None
 ) -> str:
     """
@@ -81,7 +80,6 @@ def get_or_create_valid_session_id(
             faculty_id="faculty_101",
             faculty_name="Faculty Incharge",
             branch=branch,
-            section=section,
             room="Innovation Centre Lab",
             start_time=datetime.now(timezone.utc),
             end_time=datetime.now(timezone.utc) + timedelta(hours=24),
@@ -248,7 +246,7 @@ async def capture_attendance(
     1. Single-student Kiosk WebRTC capture (with EAR blink liveness).
     2. Multi-face Classroom Group Scan (detects all students in classroom image, matches against enrolled database).
     """
-    session_id_str = get_or_create_valid_session_id(payload.sessionId, "CSE", "A", db=db)
+    session_id_str = get_or_create_valid_session_id(payload.sessionId, "CSE", db=db)
     session_uuid = uuid.UUID(session_id_str)
     now_dt = datetime.now(timezone.utc)
     performer = current_user.get("email") if current_user else "kiosk_system"
@@ -298,7 +296,6 @@ async def capture_attendance(
                     student_name=item.get("studentName", f"Student ({ht})"),
                     hall_ticket_no=ht,
                     branch="CSE",
-                    section="A",
                     year=3,
                     status="present",
                     verification_method="classroom_group_scan",
@@ -382,7 +379,6 @@ async def capture_attendance(
             student_name=match_res.get("studentName") or f"Student ({ht})",
             hall_ticket_no=ht,
             branch="CSE",
-            section="A",
             year=3,
             status="present",
             verification_method="kiosk_single_capture",
@@ -502,11 +498,10 @@ async def toggle_student_attendance(
     target_status = payload.get("status", "present").lower()
     student_name = payload.get("name") or payload.get("studentName") or f"Student ({hall_ticket})"
     branch = payload.get("branch") or "CSM"
-    section = payload.get("section") or "A"
     year = int(payload.get("year") or 3)
     session_id = payload.get("sessionId")
 
-    session_uuid_str = get_or_create_valid_session_id(session_id, branch, section, db=db)
+    session_uuid_str = get_or_create_valid_session_id(session_id, branch, db=db)
     session_uuid = uuid.UUID(session_uuid_str)
     now_dt = datetime.now(timezone.utc)
 
@@ -546,7 +541,6 @@ async def toggle_student_attendance(
             student_name=student_name,
             hall_ticket_no=hall_ticket,
             branch=branch,
-            section=section,
             year=year,
             status=target_status,
             verification_method="manual",
@@ -599,7 +593,7 @@ async def bulk_mark_attendance(
     """
     students = payload.get("students", [])
     target_status = payload.get("status", "present").lower()
-    session_uuid_str = get_or_create_valid_session_id(payload.get("sessionId"), "CSM", "A", db=db)
+    session_uuid_str = get_or_create_valid_session_id(payload.get("sessionId"), "CSM", db=db)
     session_uuid = uuid.UUID(session_uuid_str)
     now_dt = datetime.now(timezone.utc)
 
@@ -625,7 +619,6 @@ async def bulk_mark_attendance(
                 student_name=s.get("name", f"Student ({ht})"),
                 hall_ticket_no=ht,
                 branch=s.get("branch", "CSM"),
-                section=s.get("section", "A"),
                 year=int(s.get("year") or 3),
                 status=target_status,
                 verification_method="manual",
@@ -682,7 +675,6 @@ def mark_attendance_direct(
         student_name=payload.get("studentName", "Student"),
         hall_ticket_no=hall_ticket,
         branch=payload.get("branch", "CSE"),
-        section=payload.get("section", "A"),
         year=int(payload.get("year", 3)),
         marked_at=now_dt,
         status=payload.get("status", "present"),

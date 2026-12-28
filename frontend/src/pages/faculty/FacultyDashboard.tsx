@@ -232,7 +232,7 @@ export const FacultyDashboard: React.FC = () => {
 
                 <div className="p-3 rounded-lg bg-slate-50 dark:bg-surface-dim border border-slate-100 dark:border-slate-800">
                   <div className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider">Target Class</div>
-                  <div className="font-bold text-slate-800 dark:text-slate-200 font-heading mt-0.5">{activeSession.branch} - Sec {activeSession.section} (Yr {activeSession.year})</div>
+                  <div className="font-bold text-slate-800 dark:text-slate-200 font-heading mt-0.5">{activeSession.branch} (Yr {activeSession.year})</div>
                 </div>
 
                 <div className="p-3 rounded-lg bg-slate-50 dark:bg-surface-dim border border-slate-100 dark:border-slate-800">

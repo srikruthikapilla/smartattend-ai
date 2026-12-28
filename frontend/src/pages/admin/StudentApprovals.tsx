@@ -156,7 +156,7 @@ export const StudentApprovals: React.FC = () => {
               <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold text-[11px]">
                 <th className="py-3 px-4">Student</th>
                 <th className="py-3 px-4">Hall Ticket No</th>
-                <th className="py-3 px-4">Branch & Section</th>
+                <th className="py-3 px-4">Branch</th>
                 <th className="py-3 px-4">Face Recognition AI</th>
                 <th className="py-3 px-4">Trusted Hardware ID</th>
                 <th className="py-3 px-4 text-center">Status</th>
@@ -187,8 +187,8 @@ export const StudentApprovals: React.FC = () => {
 
                     {/* Academic Dept */}
                     <td className="py-3 px-4">
-                      <span className="font-semibold text-slate-900 dark:text-white">{student.branch || 'CSE'}</span> - Sec {student.section || 'A'}
-                      <div className="text-slate-400 text-[10px]">Year {student.year || '3'}, Sem {student.semester || '1'}</div>
+                      <span className="font-semibold text-slate-900 dark:text-white">{student.branch || 'CSE'}</span>
+                      <div className="text-slate-400 text-[10px]">Year {student.year || '3'}</div>
                     </td>
 
                     {/* AI Face Status */}
@@ -335,31 +335,13 @@ export const StudentApprovals: React.FC = () => {
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 gap-3">
               <div>
                 <label className="block font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1">Year</label>
                 <input
                   type="text"
                   value={editingStudent.year || ''}
                   onChange={(e) => setEditingStudent({ ...editingStudent, year: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
-                />
-              </div>
-              <div>
-                <label className="block font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1">Semester</label>
-                <input
-                  type="text"
-                  value={editingStudent.semester || ''}
-                  onChange={(e) => setEditingStudent({ ...editingStudent, semester: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
-                />
-              </div>
-              <div>
-                <label className="block font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1">Section</label>
-                <input
-                  type="text"
-                  value={editingStudent.section || ''}
-                  onChange={(e) => setEditingStudent({ ...editingStudent, section: e.target.value })}
                   className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
                 />
               </div>

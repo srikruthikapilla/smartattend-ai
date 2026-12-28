@@ -245,7 +245,7 @@ export const StudentAttendanceLookupModal: React.FC<StudentAttendanceLookupModal
                         {s.name}
                       </span>
                       <span className="text-[11px] text-slate-400 font-mono">
-                        {s.hallTicketNo} • {s.branch} (Sec {s.section})
+                        {s.hallTicketNo} • {s.branch}
                       </span>
                     </div>
                     <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-indigo-500 group-hover:translate-x-0.5 transition-all" />
@@ -290,8 +290,8 @@ export const StudentAttendanceLookupModal: React.FC<StudentAttendanceLookupModal
                       <h3 className="text-base font-extrabold text-slate-900 dark:text-white font-heading">
                         {selectedStudent.studentName}
                       </h3>
-                      <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
-                        {selectedStudent.branch} - Sec {selectedStudent.section}
+                      <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-accent-muted text-accent-dark dark:text-accent-light border border-accent/20">
+                        {selectedStudent.branch}
                       </span>
                     </div>
                     <div className="text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1">

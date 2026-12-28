@@ -67,7 +67,6 @@ class Faculty(Base):
     designation = Column(String(100), default="Assistant Professor")
     department = Column(String(100), default="Computer Science & Engineering")
     assigned_branch = Column(String(50), default="CSM")
-    assigned_sections = Column(JSONB, default=lambda: ["A", "B"])
     college = Column(String(255), default="Swarna Bharathi Institute of Science and Technology (SBIT)")
     status = Column(String(50), nullable=False, default="approved")
 
@@ -86,7 +85,6 @@ class Faculty(Base):
             "designation": self.designation,
             "department": self.department,
             "assigned_branch": self.assigned_branch,
-            "assigned_sections": self.assigned_sections or [],
             "status": self.status,
             "createdAt": self.created_at.isoformat() if self.created_at else None,
             "updatedAt": self.updated_at.isoformat() if self.updated_at else None,
@@ -105,9 +103,7 @@ class Student(Base):
     phone = Column(String(50), nullable=True)
     role = Column(String(50), nullable=False, default="student")
     branch = Column(String(50), default="CSM")
-    section = Column(String(10), default="A")
     year = Column(String(10), default="3")
-    semester = Column(String(10), default="1")
     college = Column(String(255), default="Swarna Bharathi Institute of Science and Technology (SBIT)")
     status = Column(String(50), nullable=False, default="approved")
 
@@ -152,9 +148,7 @@ class Student(Base):
             "status": self.status,
             "hall_ticket_no": self.hall_ticket_no,
             "branch": self.branch,
-            "section": self.section,
             "year": self.year,
-            "semester": self.semester,
             # Enrollment status flags — safe to expose; no raw vectors here
             "face_enrollment_status": self.face_enrollment_status,
             "face_enrolled_at": self.face_enrolled_at.isoformat() if self.face_enrolled_at else None,
@@ -181,8 +175,6 @@ class StudentGroup(Base):
     name = Column(String(150), nullable=False)
     kind = Column(String(20), nullable=False)
     branch = Column(String(50), nullable=True)
-    section = Column(String(10), nullable=True)
-    semester = Column(Integer, nullable=True)
     year = Column(Integer, nullable=True)
     faculty_id = Column(String(255), nullable=False, index=True)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
@@ -203,9 +195,7 @@ class AttendanceSession(Base):
     faculty_id = Column(String(255), nullable=False)
     faculty_name = Column(String(255), nullable=False)
     branch = Column(String(50), nullable=False)
-    section = Column(String(10), nullable=False)
     year = Column(Integer, nullable=False, default=3)
-    semester = Column(Integer, nullable=True)
     room = Column(String(100), default="Innovation Centre Lab")
     start_time = Column(DateTime(timezone=True), nullable=False)
     end_time = Column(DateTime(timezone=True), nullable=False)
@@ -226,9 +216,7 @@ class AttendanceSession(Base):
             "faculty_id": self.faculty_id,
             "faculty_name": self.faculty_name,
             "branch": self.branch,
-            "section": self.section,
             "year": self.year,
-            "semester": self.semester,
             "room": self.room,
             "start_time": self.start_time.isoformat() if self.start_time else None,
             "end_time": self.end_time.isoformat() if self.end_time else None,
@@ -252,7 +240,6 @@ class AttendanceRecord(Base):
     student_name = Column(String(255), nullable=False)
     hall_ticket_no = Column(String(50), nullable=False)
     branch = Column(String(50), nullable=False)
-    section = Column(String(10), nullable=False)
     year = Column(Integer, nullable=False, default=3)
     marked_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     status = Column(String(50), nullable=False, default="present")
@@ -279,7 +266,6 @@ class AttendanceRecord(Base):
             "student_name": self.student_name,
             "hall_ticket_no": self.hall_ticket_no,
             "branch": self.branch,
-            "section": self.section,
             "year": self.year,
             "marked_at": self.marked_at.isoformat() if self.marked_at else None,
             "status": self.status,

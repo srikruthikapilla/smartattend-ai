@@ -24,9 +24,7 @@ export function exportAttendanceToExcel(records: AttendanceRecord[], filenamePre
       'Hall Ticket Number': rec.hallTicketNo,
       'Student Name': rec.studentName,
       'Branch': rec.branch,
-      'Section': rec.section,
       'Year': rec.year,
-      'Semester': rec.semester || 'N/A',
       'Attendance Status': rec.status.toUpperCase(),
       'Verification Method': formatMethodLabel(rec.verificationMethod),
       'Session Title': rec.sessionTitle || 'Campus Attendance Session',
@@ -47,9 +45,7 @@ export function exportAttendanceToExcel(records: AttendanceRecord[], filenamePre
     { wch: 18 }, // Hall Ticket Number
     { wch: 24 }, // Student Name
     { wch: 10 }, // Branch
-    { wch: 8 },  // Section
     { wch: 8 },  // Year
-    { wch: 10 }, // Semester
     { wch: 16 }, // Attendance Status
     { wch: 18 }, // Verification Method
     { wch: 24 }, // Session Title
@@ -72,9 +68,7 @@ export function exportAttendanceToCSV(records: AttendanceRecord[], filenamePrefi
       'Hall Ticket Number': rec.hallTicketNo,
       'Student Name': rec.studentName,
       'Branch': rec.branch,
-      'Section': rec.section,
       'Year': rec.year,
-      'Semester': rec.semester || 'N/A',
       'Attendance Status': rec.status.toUpperCase(),
       'Verification Method': formatMethodLabel(rec.verificationMethod),
       'Session Title': rec.sessionTitle || 'Campus Session',

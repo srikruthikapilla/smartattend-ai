@@ -34,14 +34,12 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
   const { insertStudent, bulkInsertStudents } = useAuth();
   const [activeTab, setActiveTab] = useState<'single' | 'bulk'>('single');
 
-  // Single Student Form State (no Gmail needed — student enters & verifies Gmail on first login)
+  // Single Student Form State (no Gmail, section, or semester needed)
   const [singleForm, setSingleForm] = useState({
     name: '',
     hallTicketNo: '',
     branch: defaultBranch,
-    section: defaultSection,
     year: defaultYear,
-    semester: 1,
     status: 'approved' as 'approved' | 'pending'
   });
   const [singleLoading, setSingleLoading] = useState(false);
@@ -81,9 +79,8 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
         name: singleForm.name.trim(),
         hallTicketNo: ht,
         branch: singleForm.branch,
-        section: singleForm.section,
+        section: '',
         year: Number(singleForm.year),
-        semester: Number(singleForm.semester),
         status: singleForm.status
       });
 
@@ -94,9 +91,7 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
         name: '',
         hallTicketNo: '',
         branch: defaultBranch,
-        section: defaultSection,
         year: defaultYear,
-        semester: 1,
         status: 'approved'
       });
     } catch (err: any) {
@@ -176,16 +171,6 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
             defaultBranch
           ).toString().trim().toUpperCase();
 
-          let rawSec = (
-            normalized['section'] ||
-            normalized['sec'] ||
-            normalized['division'] ||
-            ''
-          ).toString().trim().toUpperCase();
-          if (!rawSec || rawSec === 'NONE' || rawSec === 'NULL' || rawSec === 'UNDEFINED') {
-            rawSec = defaultSection || 'A';
-          }
-
           const rawYear = (
             normalized['year'] ||
             normalized['classyear'] ||
@@ -198,16 +183,6 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
           else if (rawYear === '3' || rawYear === 'III' || rawYear === 'THIRD') year = 3;
           else if (rawYear === '4' || rawYear === 'IV' || rawYear === 'FOURTH') year = 4;
           else if (!isNaN(Number(rawYear)) && Number(rawYear) > 0) year = Number(rawYear);
-
-          const rawSem = (
-            normalized['semester'] ||
-            normalized['sem'] ||
-            normalized['term'] ||
-            1
-          ).toString().trim().toUpperCase();
-          let semester = 1;
-          if (rawSem === '2' || rawSem === 'II' || rawSem === 'SECOND') semester = 2;
-          else if (!isNaN(Number(rawSem)) && Number(rawSem) > 0) semester = Number(rawSem);
 
           if (!name || !rawHT) {
             errors.push(`Row ${idx + 2}: Missing required Name or Hall Ticket No`);
@@ -223,9 +198,8 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
             name,
             hallTicketNo: rawHT,
             branch,
-            section: rawSec,
+            section: '',
             year,
-            semester,
             status: 'approved'
           });
         });
@@ -265,32 +239,26 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
     }
   };
 
-  // Rearranged clean template — NO Email, NO Phone (students verify Gmail on first login)
+  // Rearranged clean template — NO Email, Phone, Section, or Semester
   const handleDownloadTemplate = (format: 'xlsx' | 'csv') => {
     const sampleData = [
       {
         'Hall Ticket No': '24M61A6601',
         'Full Name': 'K. Rahul Kumar',
         'Branch': 'CSE',
-        'Section': 'A',
         'Year': 3,
-        'Semester': 1
       },
       {
         'Hall Ticket No': '24M61A6602',
         'Full Name': 'M. Sneha Reddy',
         'Branch': 'AI',
-        'Section': 'A',
         'Year': 3,
-        'Semester': 1
       },
       {
         'Hall Ticket No': '24M61A6603',
         'Full Name': 'P. Sai Teja',
         'Branch': 'DS',
-        'Section': 'B',
         'Year': 3,
-        'Semester': 1
       }
     ];
 
@@ -299,9 +267,7 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
       { wch: 16 }, // Hall Ticket No
       { wch: 24 }, // Full Name
       { wch: 10 }, // Branch
-      { wch: 10 }, // Section
       { wch: 8 },  // Year
-      { wch: 10 }, // Semester
     ];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Students');
@@ -398,7 +364,7 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1 font-heading">
                   Branch
@@ -416,22 +382,6 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1 font-heading">
-                  Section
-                </label>
-                <select
-                  value={singleForm.section}
-                  onChange={(e) => setSingleForm({ ...singleForm, section: e.target.value })}
-                  className="input-premium min-h-[44px] text-xs font-semibold"
-                >
-                  <option value="A">Section A</option>
-                  <option value="B">Section B</option>
-                  <option value="C">Section C</option>
-                  <option value="D">Section D</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1 font-heading">
                   Year
                 </label>
                 <select
@@ -443,20 +393,6 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
                   <option value={2}>2nd Year</option>
                   <option value={3}>3rd Year</option>
                   <option value={4}>4th Year</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1 font-heading">
-                  Semester
-                </label>
-                <select
-                  value={singleForm.semester}
-                  onChange={(e) => setSingleForm({ ...singleForm, semester: Number(e.target.value) })}
-                  className="input-premium min-h-[44px] text-xs font-semibold"
-                >
-                  <option value={1}>Sem 1</option>
-                  <option value={2}>Sem 2</option>
                 </select>
               </div>
             </div>
@@ -503,7 +439,7 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
                   Excel & CSV Import Templates
                 </p>
                 <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                  Columns: Hall Ticket No, Full Name, Branch, Section, Year, Semester. Gmail verification happens on first login.
+                  Columns: Hall Ticket No, Full Name, Branch, Year. Gmail verification happens on first login.
                 </p>
               </div>
 
@@ -597,8 +533,7 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
                         <th className="px-3 py-2">Hall Ticket No</th>
                         <th className="px-3 py-2">Student Name</th>
                         <th className="px-3 py-2">Branch</th>
-                        <th className="px-3 py-2">Section</th>
-                        <th className="px-3 py-2">Year / Sem</th>
+                        <th className="px-3 py-2">Year</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
@@ -607,8 +542,7 @@ export const InsertStudentModal: React.FC<InsertStudentModalProps> = ({
                           <td className="px-3 py-1.5 font-mono font-bold text-slate-900 dark:text-white">{s.hallTicketNo}</td>
                           <td className="px-3 py-1.5 font-semibold text-slate-800 dark:text-slate-200">{s.name}</td>
                           <td className="px-3 py-1.5 text-slate-500 font-bold">{s.branch}</td>
-                          <td className="px-3 py-1.5 text-slate-500">Sec {s.section}</td>
-                          <td className="px-3 py-1.5 text-slate-500 font-mono text-[11px]">Yr {s.year}, Sem {s.semester}</td>
+                          <td className="px-3 py-1.5 text-slate-500 font-mono text-[11px]">Year {s.year}</td>
                         </tr>
                       ))}
                     </tbody>

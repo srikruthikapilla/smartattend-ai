@@ -84,7 +84,7 @@ def validate_checkin_session(token: str, db: Session = Depends(get_db)):
     return {"valid": True, "session": {
         "sessionId": str(session.id), "sessionTitle": session.session_title,
         "facultyName": session.faculty_name, "branch": session.branch,
-        "section": session.section, "room": session.room,
+        "room": session.room,
         "faculty_lat": lat, "faculty_lng": lng, "radius_meters": radius},
         "geofence": {"centerLat": lat, "centerLng": lng, "radiusMeters": radius}}
 
@@ -312,7 +312,6 @@ def register_student_biometrics(
     bio_credential_id = approved_student.biometric_credential_id
     student_name = payload.get("name") or f"Student ({ht})"
     branch = payload.get("branch") or "CSE"
-    section = payload.get("section") or "A"
 
     if face_descriptor:
         if not isinstance(face_descriptor, list) or len(face_descriptor) not in (128, 512):
@@ -338,7 +337,6 @@ def register_student_biometrics(
         "name": student_name,
         "hallTicketNo": ht,
         "branch": branch,
-        "section": section,
         "year": 3,
         "faceEnrolled": bool(face_descriptor),
         "biometricEnrolled": bool(bio_credential_id)
@@ -416,7 +414,6 @@ def get_student_attendance_history(hall_ticket: str, db: Session = Depends(get_d
     # 1. Fetch real student profile from database
     student_name = f"Student ({ht})"
     branch = "CSE"
-    section = "A"
     year = 3
     email = ""
     status_val = "approved"
@@ -433,7 +430,6 @@ def get_student_attendance_history(hall_ticket: str, db: Session = Depends(get_d
         if student:
             student_name = student.name or student_name
             branch = student.branch or branch
-            section = student.section or section
             year = int(student.year or 3)
             email = student.email or ""
             status_val = student.status or "approved"
@@ -497,7 +493,6 @@ def get_student_attendance_history(hall_ticket: str, db: Session = Depends(get_d
         "studentName": student_name,
         "email": email,
         "branch": branch,
-        "section": section,
         "year": year,
         "status": status_val,
         "faceEnrollmentStatus": face_status,
@@ -533,7 +528,6 @@ async def verify_student_checkin(
     session_id = None
     session_title = "Campus Academic Session"
     branch = "CSE"
-    section = "A"
 
     session_lat = current_geofence["center_lat"]
     session_lng = current_geofence["center_lng"]
@@ -542,7 +536,7 @@ async def verify_student_checkin(
     session = resolve_session(_extract_raw_token(payload.token), db)
     session_id = str(session.id)
     session_title = session.session_title
-    branch, section = session.branch, session.section
+    branch = session.branch
     geo = session.geofence or {}
     session_lat = geo.get("lat", session_lat)
     session_lng = geo.get("lng", session_lng)
@@ -769,7 +763,6 @@ async def verify_student_checkin(
     # Look up student's real name and academic branch from users table (read-only, can stay outside txn).
     real_student_name = payload.studentName
     real_branch = branch
-    real_section = section
     try:
         s = db.query(Student).filter(
             or_(
@@ -780,7 +773,6 @@ async def verify_student_checkin(
         if s:
             real_student_name = s.name or real_student_name
             real_branch = s.branch or real_branch
-            real_section = s.section or real_section
     except Exception as e:
         logger.warning(f"Student name lookup error in checkin: {e}")
 
@@ -800,7 +792,6 @@ async def verify_student_checkin(
             student_name=real_student_name,
             hall_ticket_no=hall_ticket,
             branch=real_branch,
-            section=real_section,
             year=3,
             status="present",
             verification_method=verification_method,

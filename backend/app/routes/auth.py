@@ -151,12 +151,9 @@ class RegisterUserRequest(BaseModel):
     designation: Optional[str] = None
     department: Optional[str] = None
     assigned_branch: Optional[str] = None
-    assigned_sections: Optional[list] = []
     hall_ticket_no: Optional[str] = None
     branch: Optional[str] = None
-    section: Optional[str] = None
     year: Optional[str] = "3"
-    semester: Optional[str] = "1"
     status: Optional[str] = "approved"
 
 class UpdateUserRequest(BaseModel):
@@ -167,12 +164,9 @@ class UpdateUserRequest(BaseModel):
     designation: Optional[str] = None
     department: Optional[str] = None
     assigned_branch: Optional[str] = None
-    assigned_sections: Optional[list] = None
     hall_ticket_no: Optional[str] = None
     branch: Optional[str] = None
-    section: Optional[str] = None
     year: Optional[str] = None
-    semester: Optional[str] = None
     college: Optional[str] = None
 
 class BulkStudentItem(BaseModel):
@@ -180,9 +174,7 @@ class BulkStudentItem(BaseModel):
     name: str
     hall_ticket_no: Optional[str] = None
     branch: Optional[str] = None
-    section: Optional[str] = None
     year: Optional[str] = None
-    semester: Optional[str] = None
     phone: Optional[str] = None
     college: Optional[str] = None
     status: Optional[str] = "approved"
@@ -201,7 +193,6 @@ class BulkFacultyItem(BaseModel):
     department: Optional[str] = "Computer Science & Engineering"
     designation: Optional[str] = "Assistant Professor"
     assigned_branch: Optional[str] = "CSE"
-    assigned_sections: Optional[List[str]] = ["A", "B"]
     college: Optional[str] = "Swarna Bharathi Institute of Science and Technology (SBIT)"
     status: Optional[str] = "approved"
 
@@ -501,7 +492,6 @@ def register_user(
             existing.department = payload.department
             existing.designation = payload.designation
             existing.assigned_branch = payload.assigned_branch
-            existing.assigned_sections = payload.assigned_sections or []
             existing.updated_at = datetime.now(timezone.utc)
             db.commit()
             db.refresh(existing)
@@ -519,7 +509,6 @@ def register_user(
             department=payload.department or "Computer Science & Engineering",
             designation=payload.designation or "Assistant Professor",
             assigned_branch=payload.assigned_branch or "CSM",
-            assigned_sections=payload.assigned_sections or ["A", "B"],
             college=payload.college or "Swarna Bharathi Institute of Science and Technology (SBIT)",
             status=payload.status or "approved"
         )
@@ -556,9 +545,7 @@ def register_user(
                 existing.email = clean_email
             existing.phone = payload.phone
             existing.branch = payload.branch or existing.branch
-            existing.section = payload.section or existing.section
             existing.year = payload.year or existing.year
-            existing.semester = payload.semester or existing.semester
             existing.updated_at = datetime.now(timezone.utc)
             db.commit()
             db.refresh(existing)
@@ -571,9 +558,7 @@ def register_user(
             name=payload.name,
             phone=payload.phone,
             branch=payload.branch or "CSE",
-            section=payload.section or "A",
             year=payload.year or "3",
-            semester=payload.semester or "1",
             college=payload.college or "Swarna Bharathi Institute of Science and Technology (SBIT)",
             status=(payload.status or "approved") if is_admin else "pending"
         )
@@ -622,7 +607,7 @@ def update_user(
         if not is_admin and caller_id != str(faculty.id):
             raise HTTPException(status_code=403, detail="Access denied.")
         update_data = payload.dict(exclude_unset=True)
-        for field in ["name", "phone", "designation", "department", "assigned_branch", "assigned_sections"]:
+        for field in ["name", "phone", "designation", "department", "assigned_branch"]:
             if field in update_data and update_data[field] is not None:
                 setattr(faculty, field, update_data[field])
         if is_admin and "status" in update_data and update_data["status"]:
@@ -641,7 +626,7 @@ def update_user(
         if not is_admin and caller_id != str(student.id):
             raise HTTPException(403, "Access denied.")
         update_data = payload.dict(exclude_unset=True)
-        for field in ["name", "phone", "branch", "section", "year", "semester"]:
+        for field in ["name", "phone", "branch", "year"]:
             if field in update_data and update_data[field] is not None:
                 setattr(student, field, update_data[field])
         if is_admin and "status" in update_data and update_data["status"]:
@@ -784,9 +769,7 @@ def bulk_upsert_users(
                 existing.email = clean_email
             existing.phone = st.phone or existing.phone
             existing.branch = st.branch or existing.branch
-            existing.section = st.section or existing.section
             existing.year = st.year or existing.year
-            existing.semester = st.semester or existing.semester
             existing.status = st.status or existing.status
             existing.updated_at = now_dt
         else:
@@ -796,9 +779,7 @@ def bulk_upsert_users(
                 email=clean_email,
                 name=st.name,
                 branch=st.branch or "CSM",
-                section=st.section or "A",
                 year=st.year or "3",
-                semester=st.semester or "1",
                 college=st.college or "Swarna Bharathi Institute of Science and Technology (SBIT)",
                 status=st.status or "approved",
                 created_at=now_dt,
@@ -847,8 +828,6 @@ def bulk_upsert_faculty(
             existing.department = f.department or existing.department
             existing.designation = f.designation or existing.designation
             existing.assigned_branch = f.assigned_branch or existing.assigned_branch
-            if f.assigned_sections:
-                existing.assigned_sections = f.assigned_sections
             existing.updated_at = now_dt
         else:
             new_faculty = Faculty(
@@ -860,7 +839,6 @@ def bulk_upsert_faculty(
                 department=f.department or "Computer Science & Engineering",
                 designation=f.designation or "Assistant Professor",
                 assigned_branch=f.assigned_branch or "CSE",
-                assigned_sections=f.assigned_sections or ["A", "B"],
                 college=f.college or "Swarna Bharathi Institute of Science and Technology (SBIT)",
                 status=f.status or "approved",
                 created_at=now_dt,

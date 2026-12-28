@@ -9,30 +9,21 @@ export const ReportsPage: React.FC = () => {
   const { attendanceRecords } = useAttendance();
 
   const [selectedBranch, setSelectedBranch] = useState<string>('all');
-  const [selectedSection, setSelectedSection] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [search, setSearch] = useState<string>('');
 
   const availableBranches = Array.from(new Set(
     attendanceRecords.map(record => normalizeAcademicValue(record.branch)).filter(Boolean)
   )).sort();
-  const availableSections = Array.from(new Set(
-    attendanceRecords
-      .filter(record => selectedBranch === 'all' || normalizeAcademicValue(record.branch) === selectedBranch)
-      .map(record => normalizeAcademicValue(record.section))
-      .filter(Boolean)
-  )).sort();
 
   const filteredRecords = attendanceRecords.filter(rec => {
     if (selectedBranch !== 'all' && normalizeAcademicValue(rec.branch) !== selectedBranch) return false;
-    if (selectedSection !== 'all' && normalizeAcademicValue(rec.section) !== selectedSection) return false;
     if (statusFilter !== 'all' && rec.status !== statusFilter) return false;
     const q = search.trim().toLowerCase();
     return (
       rec.studentName.toLowerCase().includes(q) ||
       rec.hallTicketNo.toLowerCase().includes(q) ||
       normalizeAcademicValue(rec.branch).toLowerCase().includes(q) ||
-      normalizeAcademicValue(rec.section).toLowerCase().includes(q) ||
       (rec.sessionTitle && rec.sessionTitle.toLowerCase().includes(q))
     );
   });
@@ -40,11 +31,10 @@ export const ReportsPage: React.FC = () => {
   const academicGroups = getAcademicGroups(filteredRecords, record => record.branch, record => record.section);
   const clearFilters = () => {
     setSelectedBranch('all');
-    setSelectedSection('all');
     setStatusFilter('all');
     setSearch('');
   };
-  const exportName = ['SBIT_Attendance', selectedBranch !== 'all' ? selectedBranch : '', selectedSection !== 'all' ? `Section_${selectedSection}` : '']
+  const exportName = ['SBIT_Attendance', selectedBranch !== 'all' ? selectedBranch : '']
     .filter(Boolean).join('_');
 
   const handleExportPDF = () => {
@@ -110,7 +100,7 @@ export const ReportsPage: React.FC = () => {
       </div>
 
       {/* Filter Controls Bar */}
-      <div className="card-elevation p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(220px,1.5fr)_repeat(3,minmax(150px,1fr))_auto] gap-4 items-end">
+      <div className="card-elevation p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(220px,1.5fr)_repeat(2,minmax(160px,1fr))_auto] gap-4 items-end">
         <div>
           <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">Search Keyword</label>
           <div className="relative">
@@ -139,26 +129,12 @@ export const ReportsPage: React.FC = () => {
           <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">Branch</label>
           <select
             value={selectedBranch}
-            onChange={(e) => { setSelectedBranch(e.target.value); setSelectedSection('all'); }}
+            onChange={(e) => setSelectedBranch(e.target.value)}
             className="input-premium text-xs"
           >
             <option value="all">All Branches</option>
             {availableBranches.map(b => (
               <option key={b} value={b}>{b} Department</option>
-            ))}
-          </select>
-        </div>
-
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">Section</label>
-          <select
-            value={selectedSection}
-            onChange={(e) => setSelectedSection(e.target.value)}
-            className="input-premium text-xs"
-          >
-            <option value="all">All Sections</option>
-            {availableSections.map(sec => (
-              <option key={sec} value={sec}>Section {sec}</option>
             ))}
           </select>
         </div>
@@ -181,7 +157,7 @@ export const ReportsPage: React.FC = () => {
           type="button"
           onClick={clearFilters}
           className="btn-outline h-10 justify-center"
-          title="Clear branch, section, status, and search filters"
+          title="Clear branch, status, and search filters"
         >
           <RotateCcw className="w-3.5 h-3.5" />
           <span>Reset</span>
@@ -194,8 +170,8 @@ export const ReportsPage: React.FC = () => {
           <div><p className="text-[11px] uppercase tracking-wide text-slate-500">Filtered records</p><p className="text-xl font-bold text-slate-900 dark:text-white">{filteredRecords.length}</p></div>
         </div>
         {academicGroups.slice(0, 3).map(group => (
-          <div key={`${group.branch}-${group.section}`} className="card-elevation p-4 flex items-center justify-between gap-3">
-            <div><p className="text-[11px] uppercase tracking-wide text-slate-500">{group.branch} · Section {group.section}</p><p className="text-xs text-slate-500 mt-1">Separate cohort</p></div>
+          <div key={group.branch} className="card-elevation p-4 flex items-center justify-between gap-3">
+            <div><p className="text-[11px] uppercase tracking-wide text-slate-500">{group.branch}</p><p className="text-xs text-slate-500 mt-1">Department</p></div>
             <span className="text-xl font-bold text-slate-900 dark:text-white">{group.count}</span>
           </div>
         ))}
@@ -208,7 +184,7 @@ export const ReportsPage: React.FC = () => {
             Matching Records ({filteredRecords.length})
           </h3>
           <span className="text-xs text-slate-500 dark:text-slate-400">
-            {selectedBranch === 'all' ? 'All branches' : selectedBranch}{selectedSection === 'all' ? ' · All sections' : ` · Section ${selectedSection}`}
+            {selectedBranch === 'all' ? 'All branches' : selectedBranch}
           </span>
         </div>
 
@@ -219,7 +195,6 @@ export const ReportsPage: React.FC = () => {
                 <th className="py-3 px-4">Student</th>
                 <th className="py-3 px-4">Hall Ticket No</th>
                 <th className="py-3 px-4">Branch</th>
-                <th className="py-3 px-4">Section</th>
                 <th className="py-3 px-4">Session Title</th>
                 <th className="py-3 px-4">Faculty</th>
                 <th className="py-3 px-4">Verification</th>
@@ -230,7 +205,7 @@ export const ReportsPage: React.FC = () => {
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
               {filteredRecords.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-12 text-center text-slate-400">
+                  <td colSpan={8} className="py-12 text-center text-slate-400">
                     No attendance records match the selected criteria.
                   </td>
                 </tr>
@@ -240,7 +215,6 @@ export const ReportsPage: React.FC = () => {
                     <td className="py-3 px-4 font-semibold text-slate-900 dark:text-white">{rec.studentName}</td>
                     <td className="py-3 px-4 font-mono text-teal-600 dark:text-teal-400">{rec.hallTicketNo}</td>
                     <td className="py-3 px-4"><span className="inline-flex px-2 py-1 rounded-md bg-slate-100 dark:bg-slate-800 font-semibold">{normalizeAcademicValue(rec.branch) || 'Unassigned'}</span></td>
-                    <td className="py-3 px-4"><span className="inline-flex px-2 py-1 rounded-md bg-accent-muted text-accent-dark dark:text-accent-light font-semibold">{normalizeAcademicValue(rec.section) ? `Section ${normalizeAcademicValue(rec.section)}` : 'Unassigned'}</span></td>
                     <td className="py-3 px-4">{rec.sessionTitle || `${rec.branch} Session`}</td>
                     <td className="py-3 px-4 text-slate-500 dark:text-slate-400">{rec.facultyName || 'Faculty'}</td>
                     <td className="py-3 px-4 font-mono text-[11px]">

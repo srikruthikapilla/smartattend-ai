@@ -75,8 +75,6 @@ export const FacultyModal: React.FC<FacultyModalProps> = ({
   const [department, setDepartment] = useState(DEPARTMENTS[0]);
   const [designation, setDesignation] = useState(DESIGNATIONS[2]);
   const [assignedBranch, setAssignedBranch] = useState(COMMON_BRANCHES[0]);
-  const [sections, setSections] = useState<string[]>(['CSE-A', 'CSE-B']);
-  const [customSection, setCustomSection] = useState('');
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -100,11 +98,6 @@ export const FacultyModal: React.FC<FacultyModalProps> = ({
       setDepartment(facultyToEdit.department || DEPARTMENTS[0]);
       setDesignation(facultyToEdit.designation || DESIGNATIONS[2]);
       setAssignedBranch(facultyToEdit.assignedBranch || COMMON_BRANCHES[0]);
-      setSections(
-        facultyToEdit.assignedSections && facultyToEdit.assignedSections.length > 0
-          ? facultyToEdit.assignedSections
-          : ['CSE-A']
-      );
       setActiveTab('single');
     } else {
       setName('');
@@ -114,7 +107,6 @@ export const FacultyModal: React.FC<FacultyModalProps> = ({
       setDepartment(DEPARTMENTS[0]);
       setDesignation(DESIGNATIONS[2]);
       setAssignedBranch(COMMON_BRANCHES[0]);
-      setSections(['CSE-A', 'CSE-B']);
     }
     setError(null);
     setSuccessMsg(null);
@@ -126,18 +118,6 @@ export const FacultyModal: React.FC<FacultyModalProps> = ({
   }, [facultyToEdit, isOpen]);
 
   if (!isOpen) return null;
-
-  const handleAddSection = () => {
-    const trimmed = customSection.trim().toUpperCase();
-    if (trimmed && !sections.includes(trimmed)) {
-      setSections([...sections, trimmed]);
-      setCustomSection('');
-    }
-  };
-
-  const handleRemoveSection = (sec: string) => {
-    setSections(sections.filter(s => s !== sec));
-  };
 
   const handleSingleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -167,7 +147,6 @@ export const FacultyModal: React.FC<FacultyModalProps> = ({
           department,
           designation,
           assignedBranch,
-          assignedSections: sections
         });
         await refreshUsers();
         setSuccessMsg('Faculty profile updated successfully!');
@@ -181,7 +160,6 @@ export const FacultyModal: React.FC<FacultyModalProps> = ({
             department,
             designation,
             assignedBranch,
-            assignedSections: sections
           },
           password.trim()
         );
@@ -286,17 +264,6 @@ export const FacultyModal: React.FC<FacultyModalProps> = ({
             'CSE'
           ).toString().trim().toUpperCase();
 
-          const secStr = (
-            normalized['sections'] ||
-            normalized['section'] ||
-            'A, B'
-          ).toString().trim();
-
-          const parsedSections = secStr
-            .split(/[,;/]+/)
-            .map(s => s.trim().toUpperCase())
-            .filter(Boolean);
-
           validList.push({
             name: facultyName,
             email: facultyEmail,
@@ -304,7 +271,6 @@ export const FacultyModal: React.FC<FacultyModalProps> = ({
             department: dept,
             designation: desig,
             assignedBranch: branch,
-            assignedSections: parsedSections.length > 0 ? parsedSections : ['A', 'B']
           });
         });
 
@@ -352,7 +318,6 @@ export const FacultyModal: React.FC<FacultyModalProps> = ({
         'Department': 'Computer Science & Engineering',
         'Designation': 'Associate Professor',
         'Branch': 'CSE',
-        'Sections': 'A, B'
       },
       {
         'Name': 'Prof. Ananya Rao',
@@ -361,7 +326,6 @@ export const FacultyModal: React.FC<FacultyModalProps> = ({
         'Department': 'Artificial Intelligence & ML',
         'Designation': 'Assistant Professor',
         'Branch': 'AI',
-        'Sections': 'A'
       }
     ];
 
@@ -560,77 +524,22 @@ export const FacultyModal: React.FC<FacultyModalProps> = ({
               </div>
             </div>
 
-            {/* Assigned Branch & Sections */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5 font-heading">
-                  Primary Branch
-                </label>
-                <select
-                  value={assignedBranch}
-                  onChange={(e) => setAssignedBranch(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 focus:outline-none transition-all font-semibold"
-                >
-                  {COMMON_BRANCHES.map((b) => (
-                    <option key={b} value={b}>
-                      {b}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5 font-heading">
-                  Assigned Sections / Batches
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={customSection}
-                    onChange={(e) => setCustomSection(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleAddSection();
-                      }
-                    }}
-                    placeholder="e.g. CSE-A, AI-B"
-                    className="flex-1 px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 focus:outline-none transition-all uppercase placeholder:normal-case placeholder:text-slate-400"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleAddSection}
-                    className="px-3 py-2 rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-slate-300 dark:hover:bg-slate-600 transition-colors flex items-center gap-1"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    Add
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* Section Chips */}
+            {/* Assigned Branch */}
             <div>
-              <div className="flex flex-wrap gap-2 pt-1">
-                {sections.map((sec) => (
-                  <span
-                    key={sec}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/20"
-                  >
-                    {sec}
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveSection(sec)}
-                      className="hover:text-rose-500 transition-colors"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
-                  </span>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5 font-heading">
+                Primary Branch
+              </label>
+              <select
+                value={assignedBranch}
+                onChange={(e) => setAssignedBranch(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-xs focus:ring-2 focus:ring-accent/40 focus:border-accent focus:outline-none transition-all font-semibold"
+              >
+                {COMMON_BRANCHES.map((b) => (
+                  <option key={b} value={b}>
+                    {b}
+                  </option>
                 ))}
-                {sections.length === 0 && (
-                  <span className="text-xs text-slate-400 italic">No sections assigned yet. Type above and click Add.</span>
-                )}
-              </div>
+              </select>
             </div>
 
             {/* Delete Confirmation Box if in Edit Mode */}
@@ -750,7 +659,7 @@ export const FacultyModal: React.FC<FacultyModalProps> = ({
                 {bulkFile ? bulkFile.name : 'Click or drag Excel sheet (.xlsx, .csv) here'}
               </p>
               <p className="text-xs text-slate-400 mt-1">
-                Columns: Name, Email, Phone, Department, Designation, Branch, Sections
+                Columns: Name, Email, Phone, Department, Designation, Branch
               </p>
             </div>
 

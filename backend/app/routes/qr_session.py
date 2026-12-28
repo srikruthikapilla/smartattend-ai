@@ -15,7 +15,7 @@ from app.routes.auth import _rate_limit
 router = APIRouter(prefix="/api/qr-session", tags=["Dynamic QR Session"])
 
 
-def generate_signed_token(session_id, faculty_id, branch, section):
+def generate_signed_token(session_id, faculty_id, branch):
     # Stable within a rotation interval, with a short scan/submission grace period.
     interval = int(time.time()) // 60 * 60
     return jwt.encode({"type": "qr", "sessionId": session_id,
@@ -42,15 +42,15 @@ def resolve_session(token, db):
 
 
 def session_response(session):
-    token = generate_signed_token(str(session.id), session.faculty_id, session.branch, session.section)
+    token = generate_signed_token(str(session.id), session.faculty_id, session.branch)
     remaining = max(0, int(session.end_time.timestamp() - time.time()))
     return {"success": True, "active": True, "secondsRemaining": remaining,
             "rotationRemaining": 60 - int(time.time()) % 60,
             "checkinUrl": f"/checkin?token={token}", "session": {
                 "sessionId": str(session.id), "facultyId": session.faculty_id,
                 "facultyName": session.faculty_name, "sessionTitle": session.session_title,
-                "branch": session.branch, "section": session.section, "room": session.room,
-                "year": session.year, "semester": session.semester,
+                "branch": session.branch, "room": session.room,
+                "year": session.year,
                 "token": token, "raw_token": token, "radius_meters": session.radius_meters,
                 "createdAt": session.start_time.isoformat(),
                 "expiresAt": int(session.end_time.timestamp() * 1000)}}
@@ -66,8 +66,8 @@ def start_qr_session(payload: QRSessionStartPayload,
     # Capture the host location at session start; enforce the radius server-side.
     session = AttendanceSession(
         id=uuid.uuid4(), faculty_id=current_user["id"], faculty_name=current_user["name"],
-        session_title=payload.sessionTitle, branch=payload.branch, section=payload.section,
-        year=payload.year, semester=payload.semester,
+        session_title=payload.sessionTitle, branch=payload.branch,
+        year=payload.year,
         room=payload.room, start_time=now,
         end_time=now + timedelta(minutes=payload.durationMinutes), status="active",
         radius_meters=payload.radiusMeters,

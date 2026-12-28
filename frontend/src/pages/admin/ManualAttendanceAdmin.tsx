@@ -67,7 +67,7 @@ export const ManualAttendanceAdmin: React.FC = () => {
                 <option value="">-- Choose Student --</option>
                 {approvedStudents.map(s => (
                   <option key={s.uid} value={s.uid}>
-                    {s.name} ({s.hallTicketNo}) - {s.branch}-{s.section}
+                    {s.name} ({s.hallTicketNo}) - {s.branch}
                   </option>
                 ))}
               </select>

@@ -42,7 +42,6 @@ export const AdminDashboard: React.FC = () => {
   const [facultySearch, setFacultySearch] = useState('');
   const [studentSearch, setStudentSearch] = useState('');
   const [selectedBranchFilter, setSelectedBranchFilter] = useState<string>('ALL');
-  const [selectedSectionFilter, setSelectedSectionFilter] = useState<string>('ALL');
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<'ALL' | 'APPROVED' | 'PENDING'>('ALL');
   const [selectedStudentUids, setSelectedStudentUids] = useState<string[]>([]);
   const [isDeletingStudents, setIsDeletingStudents] = useState(false);
@@ -117,23 +116,12 @@ export const AdminDashboard: React.FC = () => {
     return Array.from(set);
   }, [allStudents]);
 
-  const availableStudentSections = useMemo(() => {
-    const set = new Set<string>(['ALL']);
-    allStudents.forEach(st => {
-      if (selectedBranchFilter !== 'ALL' && normalizeAcademicValue(st.branch) !== selectedBranchFilter) return;
-      const section = normalizeAcademicValue(st.section);
-      if (section) set.add(section);
-    });
-    return Array.from(set);
-  }, [allStudents, selectedBranchFilter]);
-
   const filteredStudents = useMemo(() => {
     return allStudents.filter(st => {
       // Branch filter
       if (selectedBranchFilter !== 'ALL') {
         if (normalizeAcademicValue(st.branch) !== selectedBranchFilter) return false;
       }
-      if (selectedSectionFilter !== 'ALL' && normalizeAcademicValue(st.section) !== selectedSectionFilter) return false;
       // Status filter
       if (selectedStatusFilter !== 'ALL') {
         const s = (st.status || 'approved').toUpperCase();
@@ -146,12 +134,12 @@ export const AdminDashboard: React.FC = () => {
         const matchName = (st.name || '').toLowerCase().includes(q);
         const matchEmail = (st.email || '').toLowerCase().includes(q);
         const matchHT = (st.hallTicketNo || '').toLowerCase().includes(q);
-        const matchAcademic = `${st.branch || ''} ${st.section || ''}`.toLowerCase().includes(q);
+        const matchAcademic = `${st.branch || ''}`.toLowerCase().includes(q);
         if (!matchName && !matchEmail && !matchHT && !matchAcademic) return false;
       }
       return true;
     });
-  }, [allStudents, selectedBranchFilter, selectedSectionFilter, selectedStatusFilter, studentSearch]);
+  }, [allStudents, selectedBranchFilter, selectedStatusFilter, studentSearch]);
 
   const handleSelectAllStudents = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.checked) {
@@ -238,8 +226,7 @@ export const AdminDashboard: React.FC = () => {
     return (
       rec.studentName.toLowerCase().includes(q) ||
       rec.hallTicketNo.toLowerCase().includes(q) ||
-      rec.branch.toLowerCase().includes(q) ||
-      rec.section.toLowerCase().includes(q)
+      rec.branch.toLowerCase().includes(q)
     );
   });
 
@@ -544,8 +531,6 @@ export const AdminDashboard: React.FC = () => {
           title="Institutional Live Student Attendance Roster"
           classClubs={classClubs}
           defaultBranch="ALL"
-          defaultSection="ALL"
-          showSectionFilter={true}
           selectedDate={selectedDate}
           onClearDate={() => setSelectedDate(null)}
           recordsOverride={dateRecords || undefined}
@@ -648,7 +633,7 @@ export const AdminDashboard: React.FC = () => {
                   return (
                     <button
                       key={b}
-                      onClick={() => { setSelectedBranchFilter(b); setSelectedSectionFilter('ALL'); }}
+                      onClick={() => setSelectedBranchFilter(b)}
                       className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition font-heading whitespace-nowrap ${
                         selectedBranchFilter === b
                           ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
@@ -660,23 +645,6 @@ export const AdminDashboard: React.FC = () => {
                   );
                 })}
               </div>
-
-              <label className="flex items-center gap-2 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                Section
-                <select
-                  value={selectedSectionFilter}
-                  onChange={e => setSelectedSectionFilter(e.target.value)}
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-white"
-                >
-                  {availableStudentSections.map(section => {
-                    const count = allStudents.filter(student =>
-                      (selectedBranchFilter === 'ALL' || normalizeAcademicValue(student.branch) === selectedBranchFilter) &&
-                      (section === 'ALL' || normalizeAcademicValue(student.section) === section)
-                    ).length;
-                    return <option key={section} value={section}>{section === 'ALL' ? `All sections (${count})` : `Section ${section} (${count})`}</option>;
-                  })}
-                </select>
-              </label>
 
               {/* Status Filter Pills */}
               <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700">
@@ -700,7 +668,6 @@ export const AdminDashboard: React.FC = () => {
           <div className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 bg-slate-50/80 dark:bg-slate-900/40 border-b border-slate-200 dark:border-slate-800 text-[11px]">
             <span className="font-semibold text-slate-700 dark:text-slate-200">
               {selectedBranchFilter === 'ALL' ? 'All branches' : selectedBranchFilter}
-              {selectedSectionFilter !== 'ALL' ? ` · Section ${selectedSectionFilter}` : ' · All sections'}
             </span>
             <span className="text-slate-500 dark:text-slate-400">{filteredStudents.length} students in this view</span>
           </div>
@@ -722,7 +689,6 @@ export const AdminDashboard: React.FC = () => {
                   <th className="p-3">Hall Ticket No</th>
                   <th className="p-3">Email</th>
                   <th className="p-3">Branch</th>
-                  <th className="p-3">Section</th>
                   <th className="p-3">Biometrics</th>
                   <th className="p-3">Status</th>
                   <th className="p-3 text-right">Actions</th>
@@ -772,11 +738,6 @@ export const AdminDashboard: React.FC = () => {
                         </td>
                         <td className="p-3 text-slate-700 dark:text-slate-300 font-semibold font-mono">
                           {normalizeAcademicValue(student.branch) || 'Unassigned'}
-                        </td>
-                        <td className="p-3">
-                          <span className="inline-flex px-2 py-1 rounded-md bg-accent-muted text-accent-dark dark:text-accent-light border border-accent/20 font-semibold">
-                            {normalizeAcademicValue(student.section) ? `Section ${normalizeAcademicValue(student.section)}` : 'Unassigned'}
-                          </span>
                         </td>
                         <td className="p-3">
                           <span

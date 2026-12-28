@@ -57,7 +57,6 @@ class AttendanceOverrideRequest(BaseModel):
 
 class QRSessionStartPayload(BaseModel):
     year: int = Field(default=3, ge=1, le=10)
-    semester: Optional[int] = Field(default=None, ge=1, le=12)
     durationMinutes: int = Field(default=90, ge=1, le=240)
     sessionId: Optional[str] = None
     rawToken: Optional[str] = None
@@ -65,7 +64,6 @@ class QRSessionStartPayload(BaseModel):
     facultyName: Optional[str] = "Faculty Member"
     sessionTitle: Optional[str] = "Campus Academic Session"
     branch: Optional[str] = "CSE"
-    section: Optional[str] = "A"
     room: Optional[str] = "Room 304"
     latitude: Optional[float] = Field(default=None, ge=-90, le=90, allow_inf_nan=False)
     longitude: Optional[float] = Field(default=None, ge=-180, le=180, allow_inf_nan=False)
