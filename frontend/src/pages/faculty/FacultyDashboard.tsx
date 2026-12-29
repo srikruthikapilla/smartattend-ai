@@ -49,10 +49,6 @@ export const FacultyDashboard: React.FC = () => {
       alert('Select a class before starting a session.');
       return;
     }
-    if (!selected.branch || !selected.year) {
-      alert('The selected class must have a branch and year configured. Edit it in Manage classes.');
-      return;
-    }
 
     setIsStartingSession(true);
 
@@ -65,9 +61,9 @@ export const FacultyDashboard: React.FC = () => {
       sessionTitle: selected.name,
       facultyId: currentUser.uid,
       facultyName: currentUser.name || "Faculty Member",
-      branch: selected.branch,
+      branch: selected.branch || currentUser.assignedBranch || "CSE",
       section: '',
-      year: selected.year,
+      year: selected.year || 3,
       room: "Innovation Lab 301",
       durationMinutes: 90,
       radiusMeters: 200,
