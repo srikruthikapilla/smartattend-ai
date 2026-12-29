@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 export type RosterStudent = { id: string; name: string; hall_ticket_no: string };
 export type ClassClub = {
   id: string; name: string; kind: 'class' | 'club'; students: RosterStudent[];
-  branch: string | null; section: string | null; semester: number | null; year: number | null; can_edit: boolean;
+  branch: string | null; year: number | null; section?: string | null; semester?: number | null; can_edit: boolean;
 };
 
 export function useClassClubs() {

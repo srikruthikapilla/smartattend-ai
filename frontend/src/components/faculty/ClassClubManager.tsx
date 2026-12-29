@@ -94,7 +94,7 @@ export function ClassClubManager({ isOpen, onClose, state }: {
     event.preventDefault();
     setBusy(true);
     try {
-      const details = { name, kind, branch, section: '', semester: 1, year: Number(year) };
+      const details = { name, kind: 'class', branch, year: Number(year) };
       const created: ClassClub = await request(editing && group ? '/' + group.id : '', {
         method: editing ? 'PUT' : 'POST', body: JSON.stringify(details),
       });
@@ -150,22 +150,19 @@ export function ClassClubManager({ isOpen, onClose, state }: {
     XLSX.writeFile(book, group.name.replace(/[^a-zA-Z0-9_-]/g, '_') + '_roster.xlsx');
   };
   const control = 'w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 text-sm';
-  return <Modal isOpen={isOpen} onClose={onClose} title="Classes and clubs" maxWidth="2xl">
+  return <Modal isOpen={isOpen} onClose={onClose} title="Classes" maxWidth="2xl">
     <div className="space-y-4">
-      <button className="btn-primary" onClick={toggleCreate}>{creating ? 'Cancel' : 'Create class or club'}</button>
+      <button className="btn-primary" onClick={toggleCreate}>{creating ? 'Cancel' : 'Create class'}</button>
       {creating && <form className="space-y-3" onSubmit={create}>
-        <select disabled={editing} className={control} value={kind} onChange={e => setKind(e.target.value as 'class' | 'club')}>
-          <option value="class">Class</option><option value="club">Club</option>
-        </select>
-        <input className={control} required maxLength={150} placeholder="Class or club name" value={name} onChange={e => setName(e.target.value)} />
+        <input className={control} required maxLength={150} placeholder="Class name" value={name} onChange={e => setName(e.target.value)} />
         <input className={control} required maxLength={50} placeholder="Branch" value={branch} onChange={e => setBranch(e.target.value)} />
         <input className={control} required type="number" min={1} max={10} placeholder="Year" value={year} onChange={e => setYear(e.target.value)} />
         <button disabled={busy} className="btn-primary">Save</button>
       </form>}
-      <label className="block text-sm font-semibold">Select roster
+      <label className="block text-sm font-semibold">Select class
         <select className={control} value={selectedId} onFocus={() => void state.refresh()} onChange={e => { setSelectedId(e.target.value); setMessage(''); setCreating(false); setEditing(false); }}>
-          <option value="">Select a class or club</option>
-          {groups.map(g => <option key={g.id} value={g.id}>{g.kind === 'class' ? 'Class' : 'Club'} · {g.name} · {g.branch || 'Branch unset'} · Year {g.year || '—'}</option>)}
+          <option value="">Choose a class</option>
+          {groups.map(g => <option key={g.id} value={g.id}>{g.name} · {g.branch || 'Branch unset'} · Year {g.year || '—'}</option>)}
         </select>
       </label>
       {group && <>
