@@ -56,7 +56,13 @@ export const PublicCheckin: React.FC<{ sessionToken?: string; studentTicket?: st
   const [geofenceData, setGeofenceData] = useState<any>(null);
 
   // Form Inputs
-  const [hallTicket, setHallTicket] = useState<string>(studentTicket ?? '');
+  const [hallTicket, setHallTicket] = useState<string>((studentTicket ?? '').trim().toUpperCase());
+
+  useEffect(() => {
+    if (studentTicket && studentTicket.trim()) {
+      setHallTicket(studentTicket.trim().toUpperCase());
+    }
+  }, [studentTicket]);
   const [studentName, setStudentName] = useState<string>('');
   const [studentBranch, setStudentBranch] = useState<string>('CSE');
   const [hallTicketError, setHallTicketError] = useState<string>('');
@@ -660,9 +666,14 @@ export const PublicCheckin: React.FC<{ sessionToken?: string; studentTicket?: st
         console.warn('Camera snapshot capture note:', sErr);
       }
 
+      const normalizedHallTicket = (hallTicket || studentTicket || '').trim().toUpperCase();
+      if (!normalizedHallTicket) {
+        throw new Error('Hall ticket number is missing. Please sign in again.');
+      }
+
       const payload: Record<string, any> = {
         token: token || '',
-        hallTicket,
+        hallTicket: normalizedHallTicket,
         lat: effectiveCoords.lat,
         lng: effectiveCoords.lng,
         faceDescriptor: isBiometricFallback ? null : faceDescriptor,
@@ -670,7 +681,7 @@ export const PublicCheckin: React.FC<{ sessionToken?: string; studentTicket?: st
         earHistory: earHistory || null,
         blinkVerified: isBlinkVerified,
         biometricVerified: isBiometricFallback,
-        studentName: studentName || `Student (${hallTicket})`,
+        studentName: studentName || `Student (${normalizedHallTicket})`,
         webauthnAssertion: webauthnAssertion || null,
         challengeToken: challengeToken || null,
         captureImage: captureImage || null
@@ -679,6 +690,7 @@ export const PublicCheckin: React.FC<{ sessionToken?: string; studentTicket?: st
       const resp = await fetch('/api/checkin/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify(payload)
       });
 

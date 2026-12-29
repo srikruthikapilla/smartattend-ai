@@ -8,16 +8,19 @@ import "./index.css";
 import { ThemeProvider } from "./context/ThemeContext";
 import { AuthProvider } from "./context/AuthContext";
 import { AttendanceProvider } from "./context/AttendanceContext";
+import { ErrorBoundary } from "./components/common/ErrorBoundary";
 
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
-  <BrowserRouter>
-    <ThemeProvider>
-      <AuthProvider>
-        <AttendanceProvider>
-          <App />
-        </AttendanceProvider>
-      </AuthProvider>
-    </ThemeProvider>
-  </BrowserRouter>
+  <ErrorBoundary>
+    <BrowserRouter>
+      <ThemeProvider>
+        <AuthProvider>
+          <AttendanceProvider>
+            <App />
+          </AttendanceProvider>
+        </AuthProvider>
+      </ThemeProvider>
+    </BrowserRouter>
+  </ErrorBoundary>
 );

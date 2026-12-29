@@ -13,8 +13,12 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   console.log("✅ ThemeProvider Rendered");
 
   const [theme, setTheme] = useState<Theme>(() => {
-    const saved = localStorage.getItem("sbit_theme");
-    return saved === "light" || saved === "dark" ? saved : "dark";
+    try {
+      const saved = localStorage.getItem("sbit_theme");
+      return saved === "light" || saved === "dark" ? saved : "dark";
+    } catch {
+      return "dark";
+    }
   });
 
   useEffect(() => {
@@ -30,7 +34,11 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       root.classList.add("dark");
     }
 
-    localStorage.setItem("sbit_theme", theme);
+    try {
+      localStorage.setItem("sbit_theme", theme);
+    } catch {
+      // Storage unavailable (private mode / restricted WebView)
+    }
   }, [theme]);
 
   return (

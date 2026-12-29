@@ -541,7 +541,9 @@ async def verify_student_checkin(
     session_lat = geo.get("lat", session_lat)
     session_lng = geo.get("lng", session_lng)
     session_radius = session.radius_meters
-    student = db.query(Student).filter(Student.hall_ticket_no == hall_ticket).first()
+    student = db.query(Student).filter(
+        func.upper(func.trim(Student.hall_ticket_no)) == hall_ticket
+    ).first()
     if not student or student.status != "approved":
         raise HTTPException(403, "An approved student account is required.")
 
@@ -552,12 +554,8 @@ async def verify_student_checkin(
     student_lat = payload.lat
     student_lng = payload.lng
 
-    # 2. Check for Duplicate Check-in
-    session_uuid = None
-    try:
-        session_uuid = uuid.UUID(str(session_id))
-    except Exception:
-        session_uuid = uuid.uuid4()
+    # 2. Check for Duplicate Check-in (always use the resolved DB session ID)
+    session_uuid = session.id
 
     existing_dup = None
     try:
@@ -630,7 +628,9 @@ async def verify_student_checkin(
     if payload.webauthnAssertion:
         # Cryptographic Server-Side WebAuthn FIDO2 Assertion Verification
         from app.services.webauthn_service import verify_authentication_response
-        student_rec = db.query(Student).filter(Student.hall_ticket_no == hall_ticket).populate_existing().with_for_update().first()
+        student_rec = db.query(Student).filter(
+            func.upper(func.trim(Student.hall_ticket_no)) == hall_ticket
+        ).populate_existing().with_for_update().first()
         if not student_rec or student_rec.status != "approved" or not student_rec.biometric_credential_id:
             raise HTTPException(
                 status_code=403,

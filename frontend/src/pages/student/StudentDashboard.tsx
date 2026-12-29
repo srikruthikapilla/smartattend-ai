@@ -60,6 +60,7 @@ export function StudentDashboard() {
     async function load() {
       const response = await fetch(`/api/student/records/${encodeURIComponent(ticket!)}`, {
         signal: controller.signal,
+        credentials: 'include',
       });
       if (!response.ok) throw new Error('Could not load your attendance.');
       const data = await response.json();
