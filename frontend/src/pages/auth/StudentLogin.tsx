@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import PortalFieldCollection from '@/components/ui/portal-field';
 import { GoogleVerification } from '../../components/auth/GoogleVerification';
+import { ForgotPasswordModal } from '../../components/auth/ForgotPasswordModal';
 
 const TYPING_WORDS = ['verified.', 'automated.', 'intelligent.', 'anti-proxy.', 'streamlined.'];
 
@@ -30,6 +31,7 @@ export function StudentLogin() {
   const [setup, setSetup] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [isForgotOpen, setIsForgotOpen] = useState(false);
 
   // Animated typing text effect (matches Staff Login)
   const [wordIndex, setWordIndex] = useState(0);
@@ -394,12 +396,21 @@ export function StudentLogin() {
               </div>
 
               <div>
-                <label
-                  htmlFor="student-password"
-                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-2"
-                >
-                  Password
-                </label>
+                <div className="flex items-center justify-between mb-2">
+                  <label
+                    htmlFor="student-password"
+                    className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider"
+                  >
+                    Password
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setIsForgotOpen(true)}
+                    className="text-xs font-semibold text-accent hover:underline"
+                  >
+                    Forgot password?
+                  </button>
+                </div>
                 <div className="relative">
                   <LockKeyhole className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                   <input
@@ -458,6 +469,16 @@ export function StudentLogin() {
           </Link>
         </div>
       </div>
+
+      <ForgotPasswordModal
+        isOpen={isForgotOpen}
+        onClose={() => setIsForgotOpen(false)}
+        initialEmail={email}
+        onSuccess={(updatedEmail) => {
+          setEmail(updatedEmail);
+          setError('');
+        }}
+      />
     </div>
   );
 }

@@ -18,6 +18,8 @@ import { io } from "socket.io-client";
 
 interface AttendanceContextType {
   activeSession: AttendanceSession | null;
+  activeSessions: AttendanceSession[];
+  selectActiveSession: (sessionId: string) => void;
   attendanceRecords: AttendanceRecord[];
   geofence: GeofenceConfig;
   auditLogs: AuditLog[];
@@ -100,24 +102,17 @@ const AttendanceContext = createContext<AttendanceContextType | undefined>(undef
 
 export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { currentUser } = useAuth();
-  const [activeSession, setActiveSession] = useState<AttendanceSession | null>(() => {
-    const saved = localStorage.getItem("sbit_active_session");
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (
-          parsed &&
-          new Date(parsed.endTime) > new Date() &&
-          !["Prof. P. Srinivas", "Dr. P. Srinivas"].includes(parsed.facultyName)
-        ) {
-          return parsed;
-        }
-      } catch {
-        return null;
-      }
-    }
-    return null;
-  });
+  const [activeSessions, setActiveSessions] = useState<AttendanceSession[]>([]);
+  const [activeSession, setActiveSession] = useState<AttendanceSession | null>(null);
+
+  const selectActiveSession = (sessionId: string) => {
+    const found = activeSessions.find(s => s.sessionId === sessionId);
+    if (!found) return;
+    setActiveSession(found);
+    setQrToken(found.qrToken || "");
+    const secsLeft = Math.max(0, Math.floor((new Date(found.endTime).getTime() - Date.now()) / 1000));
+    setSessionCountdown(secsLeft);
+  };
 
   const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
 
@@ -149,14 +144,14 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [rotationCountdown, setRotationCountdown] = useState<number>(30);
   const [sessionCountdown, setSessionCountdown] = useState<number>(0);
 
-  // Sync state to localStorage
+  // Never persist another faculty's session across logins — only clear legacy key
   useEffect(() => {
-    if (activeSession) {
-      localStorage.setItem("sbit_active_session", JSON.stringify(activeSession));
-    } else {
+    try {
       localStorage.removeItem("sbit_active_session");
+    } catch {
+      // ignore storage errors
     }
-  }, [activeSession, currentUser?.uid]);
+  }, [currentUser?.uid]);
 
   useEffect(() => {
     localStorage.setItem("sbit_attendance_records", JSON.stringify(attendanceRecords));
@@ -237,36 +232,49 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }
 
       try {
-        const sessRes = await fetch('/api/qr-session/current');
+        const sessRes = await fetch('/api/qr-session/my-sessions', { credentials: 'include' });
         if (sessRes.ok) {
           const sessJson = await sessRes.json();
-          if (sessJson.active && sessJson.session) {
-            const s = sessJson.session;
-            const origin = window.location.origin;
-            const activeTok = s.raw_token || s.token || s.sessionId || '';
-            const fullUrl = `${origin}/checkin?token=${activeTok}`;
-            setActiveSession({
-              sessionId: s.sessionId,
-              sessionTitle: s.sessionTitle,
-              facultyId: s.facultyId,
-              facultyName: s.facultyName,
-              branch: s.branch,
-              section: s.section,
-              year: s.year || 3,
-              semester: s.semester ?? undefined,
-              room: s.room,
-              startTime: s.createdAt || new Date().toISOString(),
-              endTime: new Date(Date.now() + (sessJson.secondsRemaining || 120) * 1000).toISOString(),
-              status: "active",
-              qrToken: fullUrl,
-              radiusMeters: s.radius_meters || 150
-            });
-            setQrToken(fullUrl);
+          const origin = window.location.origin;
+          const mappedSessions: AttendanceSession[] = Array.isArray(sessJson.sessions)
+            ? sessJson.sessions
+                .filter((item: any) => item?.session && item.session.facultyId === currentUser.uid)
+                .map((item: any) => {
+                  const s = item.session;
+                  const activeTok = s.raw_token || s.token || s.sessionId || '';
+                  const fullUrl = `${origin}/checkin?token=${activeTok}`;
+                  return {
+                    sessionId: s.sessionId,
+                    sessionTitle: s.sessionTitle,
+                    facultyId: s.facultyId,
+                    facultyName: s.facultyName,
+                    branch: s.branch,
+                    section: '',
+                    year: s.year || 3,
+                    room: s.room,
+                    startTime: s.createdAt || new Date().toISOString(),
+                    endTime: new Date(Date.now() + (item.secondsRemaining || 120) * 1000).toISOString(),
+                    status: "active",
+                    qrToken: fullUrl,
+                    currentRotationToken: fullUrl,
+                    radiusMeters: s.radius_meters || 150,
+                  };
+                })
+            : [];
+          setActiveSessions(mappedSessions);
+          if (mappedSessions.length > 0) {
+            setActiveSession(mappedSessions[0]);
+            setQrToken(mappedSessions[0].qrToken || "");
+            const secs = Math.max(0, Math.floor((new Date(mappedSessions[0].endTime).getTime() - Date.now()) / 1000));
+            setSessionCountdown(secs);
           } else {
             setActiveSession(null);
             setQrToken("");
-            localStorage.removeItem("sbit_active_session");
           }
+        } else {
+          setActiveSessions([]);
+          setActiveSession(null);
+          setQrToken("");
         }
       } catch (err) {
         console.warn("Session check notice:", err);
@@ -444,7 +452,16 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             const officialUrl = `${origin}/checkin?token=${backendTok}`;
             session.qrToken = officialUrl;
             session.currentRotationToken = officialUrl;
-            setActiveSession({ ...session, sessionId: resData.session.sessionId, endTime: new Date(resData.session.expiresAt).toISOString(), qrToken: officialUrl, currentRotationToken: officialUrl });
+            const createdSession: AttendanceSession = {
+              ...session,
+              sessionId: resData.session.sessionId,
+              facultyId: resData.session.facultyId,
+              endTime: new Date(resData.session.expiresAt).toISOString(),
+              qrToken: officialUrl,
+              currentRotationToken: officialUrl
+            };
+            setActiveSessions(prev => [createdSession, ...prev.filter(s => s.sessionId !== createdSession.sessionId)]);
+            setActiveSession(createdSession);
             setRotationCountdown(resData.rotationRemaining);
             setSessionCountdown(resData.secondsRemaining);
             setQrToken(officialUrl);
@@ -494,10 +511,20 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       ...prev
     ]);
 
-    setActiveSession(null);
-    setQrToken("");
-    setRotationCountdown(30);
-    setSessionCountdown(0);
+    const endedId = activeSession.sessionId;
+    const remaining = activeSessions.filter(s => s.sessionId !== endedId);
+    setActiveSessions(remaining);
+    if (remaining.length > 0) {
+      setActiveSession(remaining[0]);
+      setQrToken(remaining[0].qrToken || "");
+      const secsLeft = Math.max(0, Math.floor((new Date(remaining[0].endTime).getTime() - Date.now()) / 1000));
+      setSessionCountdown(secsLeft);
+    } else {
+      setActiveSession(null);
+      setQrToken("");
+      setRotationCountdown(30);
+      setSessionCountdown(0);
+    }
   };
 
   const updateGeofence = async (geo: GeofenceConfig): Promise<boolean> => {
@@ -951,9 +978,10 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     let cancelled = false;
     const refreshToken = async () => {
       try {
-        const response = await fetch('/api/qr-session/current', { credentials: 'include' });
+        const response = await fetch(`/api/qr-session/current?session_id=${encodeURIComponent(activeSession.sessionId)}`, { credentials: 'include' });
         if (cancelled) return;
         if ([401, 403, 404].includes(response.status)) {
+          setActiveSessions(prev => prev.filter(s => s.sessionId !== activeSession.sessionId));
           setActiveSession(null);
           setQrToken("");
           return;
@@ -961,7 +989,9 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         if (!response.ok) return;
         const data = await response.json();
         if (cancelled || data.session.sessionId !== activeSession.sessionId) return;
-        setQrToken(`${window.location.origin}${data.checkinUrl}`);
+        const nextQr = `${window.location.origin}${data.checkinUrl}`;
+        setQrToken(nextQr);
+        setActiveSessions(prev => prev.map(s => s.sessionId === activeSession.sessionId ? { ...s, qrToken: nextQr, currentRotationToken: nextQr } : s));
         setRotationCountdown(data.rotationRemaining);
         setSessionCountdown(data.secondsRemaining);
       } catch { /* Keep the displayed QR; the server still enforces expiry. */ }
@@ -989,6 +1019,8 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     <AttendanceContext.Provider
       value={{
         activeSession,
+        activeSessions,
+        selectActiveSession,
         attendanceRecords,
         geofence,
         auditLogs,

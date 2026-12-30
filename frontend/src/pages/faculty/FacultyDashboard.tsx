@@ -18,10 +18,16 @@ export const FacultyDashboard: React.FC = () => {
   const { currentUser } = useAuth();
   const {
     activeSession,
+    activeSessions,
+    selectActiveSession,
     attendanceRecords,
     endSession,
     startSession,
   } = useAttendance();
+
+  // Strictly isolate displayed sessions/QRs to the logged-in faculty member
+  const mySessions = activeSessions.filter(s => s.facultyId === currentUser?.uid);
+  const myActiveSession = activeSession && activeSession.facultyId === currentUser?.uid ? activeSession : mySessions[0] || null;
 
   const {
     selectedDate,
@@ -121,7 +127,7 @@ export const FacultyDashboard: React.FC = () => {
             </button>
           )}
 
-          {activeSession ? (
+          {myActiveSession && (
             <button
               onClick={() => endSession()}
               className="btn-premium bg-red-600 hover:bg-red-500 text-white shadow-xs hover:shadow-red-600/20"
@@ -129,16 +135,15 @@ export const FacultyDashboard: React.FC = () => {
               <StopCircle className="w-4 h-4" />
               <span>End Session</span>
             </button>
-          ) : (
-            <button
-              onClick={handleStartSession}
-              disabled={isStartingSession}
-              className="btn-primary disabled:opacity-50"
-            >
-              <PlusCircle className={`w-4 h-4 ${isStartingSession ? 'animate-spin' : ''}`} />
-              <span>{isStartingSession ? 'Locating GPS...' : 'Start Session'}</span>
-            </button>
           )}
+          <button
+            onClick={handleStartSession}
+            disabled={isStartingSession}
+            className="btn-primary disabled:opacity-50"
+          >
+            <PlusCircle className={`w-4 h-4 ${isStartingSession ? 'animate-spin' : ''}`} />
+            <span>{isStartingSession ? 'Locating GPS...' : myActiveSession ? 'New Class QR' : 'Start Session'}</span>
+          </button>
         </div>
       </div>
 
@@ -151,6 +156,33 @@ export const FacultyDashboard: React.FC = () => {
         staffDayCounts={dayCounts}
         onMonthChange={setActiveMonth}
       />
+
+      {/* ── Individual Active Class Sessions & QR Switcher ── */}
+      {mySessions.length > 0 && (
+        <div className="card-elevation p-3.5 sm:p-4 flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1 font-heading">
+            My Active QRs ({mySessions.length}):
+          </span>
+          {mySessions.map(sess => {
+            const isCurrent = myActiveSession?.sessionId === sess.sessionId;
+            return (
+              <button
+                key={sess.sessionId}
+                type="button"
+                onClick={() => selectActiveSession(sess.sessionId)}
+                className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold transition border flex items-center gap-1.5 ${
+                  isCurrent
+                    ? 'bg-accent text-white border-accent shadow-xs'
+                    : 'bg-slate-50 dark:bg-surface-dim text-slate-700 dark:text-slate-200 border-slate-200 dark:border-white/[0.08] hover:border-accent/50'
+                }`}
+              >
+                <span className={`w-2 h-2 rounded-full ${isCurrent ? 'bg-white animate-pulse' : 'bg-accent'}`} />
+                <span>{sess.sessionTitle || sess.branch}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* ── Active Session Controls & Dynamic QR Grid ── */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">

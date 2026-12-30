@@ -78,16 +78,45 @@ def start_qr_session(payload: QRSessionStartPayload,
     return session_response(session)
 
 
+@router.get("/my-sessions")
+@_rate_limit("30/minute")
+def get_my_qr_sessions(request: Request,
+                       current_user=Depends(require_role(["faculty", "admin"])),
+                       db: Session = Depends(get_db)):
+    """Return ONLY active sessions created by the currently logged-in faculty/admin."""
+    sessions = (
+        db.query(AttendanceSession)
+        .filter(
+            AttendanceSession.faculty_id == current_user["id"],
+            AttendanceSession.status == "active",
+            AttendanceSession.end_time > datetime.now(timezone.utc),
+        )
+        .order_by(AttendanceSession.created_at.desc())
+        .all()
+    )
+    return {
+        "success": True,
+        "sessions": [session_response(s) for s in sessions],
+    }
+
+
 @router.get("/current")
 @_rate_limit("30/minute")
 def get_current_qr_session(request: Request,
+                           session_id: str | None = None,
                            current_user=Depends(require_role(["faculty", "admin"])),
                            db: Session = Depends(get_db)):
+    """Return ONLY the current user's own active session (never another faculty's QR)."""
     query = db.query(AttendanceSession).filter(
+        AttendanceSession.faculty_id == current_user["id"],
         AttendanceSession.status == "active",
-        AttendanceSession.end_time > datetime.now(timezone.utc))
-    if current_user["role"] != "admin":
-        query = query.filter(AttendanceSession.faculty_id == current_user["id"])
+        AttendanceSession.end_time > datetime.now(timezone.utc),
+    )
+    if session_id:
+        try:
+            query = query.filter(AttendanceSession.id == uuid.UUID(session_id))
+        except ValueError:
+            raise HTTPException(400, "Invalid session_id.")
     session = query.order_by(AttendanceSession.created_at.desc()).first()
     if not session:
         raise HTTPException(404, "No active session.")
@@ -101,7 +130,7 @@ def end_session(session_id: uuid.UUID,
     session = db.query(AttendanceSession).filter(AttendanceSession.id == session_id).first()
     if not session:
         raise HTTPException(404, "Session not found.")
-    if current_user["role"] != "admin" and session.faculty_id != current_user["id"]:
+    if session.faculty_id != current_user["id"] and current_user["role"] != "admin":
         raise HTTPException(403, "You can only end your own session.")
     session.status = "ended"
     session.end_time = datetime.now(timezone.utc)

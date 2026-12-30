@@ -1001,11 +1001,15 @@ def reset_password(request: Request, response: Response, payload: GoogleResetReq
 
     user = (
         db.query(Admin).filter(func.lower(Admin.email) == clean_email).first() or
-        db.query(Faculty).filter(func.lower(Faculty.email) == clean_email).first()
+        db.query(Faculty).filter(func.lower(Faculty.email) == clean_email).first() or
+        db.query(Student).filter(func.lower(Student.email) == clean_email, Student.status == "approved").first()
     )
 
     if not user:
         raise HTTPException(status_code=404, detail="Account not found.")
+
+    if isinstance(user, Student):
+        validate_student_password(payload.new_password, user.hall_ticket_no)
 
     consume_google_credential(payload.credential, claims)
 
