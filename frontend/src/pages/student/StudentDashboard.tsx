@@ -40,6 +40,7 @@ export function StudentDashboard() {
   const [scanning, setScanning] = useState(false);
   const [scanToken, setScanToken] = useState('');
   const [report, setReport] = useState<StudentReport | null>(null);
+  const [holidays, setHolidays] = useState<Record<string, string>>({});
   const [reportError, setReportError] = useState('');
   const [reportAttempt, setReportAttempt] = useState(0);
   const [selectedDate, setSelectedDate] = useState<string | null>(() => toDateKey(new Date()));
@@ -51,6 +52,20 @@ export function StudentDashboard() {
   const [busy, setBusy] = useState(false);
   const [passwordMessage, setPasswordMessage] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState('');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch('/api/attendance/holidays', { credentials: 'include', signal: controller.signal })
+      .then(async res => {
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!controller.signal.aborted && data?.holidays && typeof data.holidays === 'object') {
+          setHolidays(data.holidays);
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     if (!ticket) return;
@@ -79,9 +94,9 @@ export function StudentDashboard() {
     const map: Record<string, StudentDayStatus> = {};
     if (!report) return map;
 
-    // First mark all conducted session dates as absent by default
+    // First mark all conducted session dates (except declared holidays) as absent by default
     (report.conductedDates || []).forEach((d) => {
-      if (d) map[d] = 'absent';
+      if (d && !holidays[d]) map[d] = 'absent';
     });
 
     // Override with actual student records (priority: present > late > absent)
@@ -99,7 +114,7 @@ export function StudentDashboard() {
     });
 
     return map;
-  }, [report]);
+  }, [report, holidays]);
 
   const filteredRecords = useMemo(() => {
     if (!report) return [];
@@ -268,6 +283,7 @@ export function StudentDashboard() {
               selectedDate={selectedDate}
               onSelectDate={setSelectedDate}
               studentDayStatus={studentDayStatus}
+              holidays={holidays}
             />
           </div>
 

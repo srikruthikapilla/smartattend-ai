@@ -34,6 +34,7 @@ export function useStaffCalendar(attendanceRecords: AttendanceRecord[]) {
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   });
   const [apiDayCounts, setApiDayCounts] = useState<Record<string, StaffDayCount>>({});
+  const [holidays, setHolidays] = useState<Record<string, string>>({});
   const [dateRecords, setDateRecords] = useState<AttendanceRecord[] | null>(null);
   const [isLoadingDate, setIsLoadingDate] = useState(false);
 
@@ -47,9 +48,61 @@ export function useStaffCalendar(attendanceRecords: AttendanceRecord[]) {
       if (data?.days && typeof data.days === 'object') {
         setApiDayCounts(data.days);
       }
+      if (data?.holidays && typeof data.holidays === 'object') {
+        setHolidays(prev => ({ ...prev, ...data.holidays }));
+      }
     } catch {
       // Fallback to local records
     }
+  }, []);
+
+  const fetchHolidays = useCallback(async () => {
+    try {
+      const res = await fetch('/api/attendance/holidays', { credentials: 'include' });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data?.holidays && typeof data.holidays === 'object') {
+        setHolidays(data.holidays);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchHolidays();
+  }, [fetchHolidays]);
+
+  const declareHoliday = useCallback(async (dateKey: string, reason: string) => {
+    const res = await fetch('/api/attendance/holidays', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ date: dateKey, reason }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      alert(typeof err.detail === 'string' ? err.detail : 'Could not declare holiday.');
+      return;
+    }
+    setHolidays(prev => ({ ...prev, [dateKey]: reason }));
+  }, []);
+
+  const removeHoliday = useCallback(async (dateKey: string) => {
+    const res = await fetch(`/api/attendance/holidays/${encodeURIComponent(dateKey)}`, {
+      method: 'DELETE',
+      credentials: 'include',
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      alert(typeof err.detail === 'string' ? err.detail : 'Could not remove holiday.');
+      return;
+    }
+    setHolidays(prev => {
+      const next = { ...prev };
+      delete next[dateKey];
+      return next;
+    });
   }, []);
 
   useEffect(() => {
@@ -118,6 +171,9 @@ export function useStaffCalendar(attendanceRecords: AttendanceRecord[]) {
     setSelectedDate,
     setActiveMonth,
     dayCounts,
+    holidays,
+    declareHoliday,
+    removeHoliday,
     dateRecords: selectedDate ? dateRecords : null,
     isLoadingDate,
     refreshCalendar: () => fetchCalendarMonth(activeMonth),

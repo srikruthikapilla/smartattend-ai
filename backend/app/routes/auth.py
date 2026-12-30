@@ -202,7 +202,12 @@ class BulkFacultyRequest(BaseModel):
 class GoogleStudentRequest(BaseModel):
     hall_ticket_no: str
     credential: str = Field(min_length=1, max_length=8192)
-    purpose: Literal["enrollment", "report"]
+    purpose: Literal["enrollment", "report", "password_reset"]
+
+
+class StudentResetPasswordRequest(BaseModel):
+    reset_token: str = Field(min_length=1, max_length=4096)
+    new_password: str = Field(min_length=8, max_length=72)
 
 
 # ── Endpoints ───────────────────────────────────────────────────────────────
@@ -1075,6 +1080,22 @@ def verify_student_google(
     claims = verify_google_identity(payload.credential, student.email)
     consume_google_credential(payload.credential, claims)
 
+    if payload.purpose == "password_reset":
+        reset_jti = str(uuid.uuid4())
+        return {
+            "reset_token": pyjwt.encode(
+                {
+                    "ht": hall_ticket,
+                    "jti": reset_jti,
+                    "type": "student_password_reset",
+                    "exp": int(time.time()) + 600,
+                },
+                JWT_SECRET,
+                algorithm="HS256",
+            ),
+            "hall_ticket_no": hall_ticket,
+            "email": student.email,
+        }
     if payload.purpose == "report":
         return {"report_token": pyjwt.encode(
             {"ht": hall_ticket, "type": "attendance_report", "exp": int(time.time()) + 600},
@@ -1084,3 +1105,49 @@ def verify_student_google(
         {"ht": hall_ticket, "email": student.email, "type": "enrollment", "exp": int(time.time()) + 1800},
         JWT_SECRET, algorithm="HS256",
     )}
+
+
+@router.post("/student/reset-password")
+@_rate_limit("10/minute")
+def student_reset_password(
+    request: Request,
+    payload: StudentResetPasswordRequest,
+    db: Session = Depends(get_db),
+):
+    """Step 2: Reset student password using the single-use Google-verified reset_token."""
+    try:
+        claims = pyjwt.decode(
+            payload.reset_token,
+            JWT_SECRET,
+            algorithms=["HS256"],
+            options={"require": ["ht", "jti", "type", "exp"]},
+        )
+    except pyjwt.PyJWTError:
+        raise HTTPException(401, "Verification expired or invalid. Please confirm with Google again.")
+    if claims.get("type") != "student_password_reset":
+        raise HTTPException(403, "Invalid reset token purpose.")
+
+    hall_ticket = str(claims["ht"]).strip().upper()
+    token_jti = str(claims["jti"])
+    claimed = claim_once(f"student-pwd-reset:{token_jti}", ttl_seconds=max(1, int(claims["exp"]) - int(time.time())))
+    if claimed is None:
+        raise HTTPException(503, "Password reset is temporarily unavailable. Try again.")
+    if not claimed:
+        raise HTTPException(401, "This reset verification was already used. Please confirm with Google again.")
+
+    student = db.query(Student).filter(
+        func.upper(func.trim(Student.hall_ticket_no)) == hall_ticket,
+        Student.status == "approved",
+    ).with_for_update().first()
+    if not student:
+        raise HTTPException(404, "Student account not found.")
+
+    validate_student_password(payload.new_password, student.hall_ticket_no)
+    student.password_hash = hash_password(payload.new_password)
+    student.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    return {
+        "success": True,
+        "hall_ticket_no": hall_ticket,
+        "message": "Password updated successfully! You can now sign in with your new password.",
+    }

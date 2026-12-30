@@ -35,6 +35,9 @@ export const AdminDashboard: React.FC = () => {
     setSelectedDate,
     setActiveMonth,
     dayCounts: calendarDayCounts,
+    holidays,
+    declareHoliday,
+    removeHoliday,
     dateRecords,
   } = useStaffCalendar(attendanceRecords);
 
@@ -360,6 +363,10 @@ export const AdminDashboard: React.FC = () => {
           selectedDate={selectedDate}
           onSelectDate={setSelectedDate}
           staffDayCounts={calendarDayCounts}
+          holidays={holidays}
+          canManageHolidays={true}
+          onDeclareHoliday={declareHoliday}
+          onRemoveHoliday={removeHoliday}
           onMonthChange={setActiveMonth}
         />
       </div>

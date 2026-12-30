@@ -23,7 +23,8 @@ from app.models.db_models import (
     AttendanceRecord,
     AttendanceSession,
     AttendanceCaptureLog,
-    AuditLog
+    AuditLog,
+    Holiday,
 )
 from app.database import get_db, get_db_context
 from app.dependencies.auth import get_current_user, require_role
@@ -171,11 +172,77 @@ def get_attendance_calendar_summary(
             bucket["absent"] += 1
         bucket["total"] += 1
 
+    holidays_rows = db.query(Holiday).filter(
+        Holiday.date >= f"{year_i:04d}-{month_i:02d}-01",
+        Holiday.date <= f"{year_i:04d}-{month_i:02d}-31",
+    ).all()
+    holidays_map = {h.date: h.reason for h in holidays_rows}
+
     return {
         "success": True,
         "month": f"{year_i:04d}-{month_i:02d}",
-        "days": days
+        "days": days,
+        "holidays": holidays_map,
     }
+
+
+@router.get("/holidays")
+def list_holidays(
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """List all declared holidays (accessible to admin, faculty, and students)."""
+    rows = db.query(Holiday).order_by(Holiday.date.asc()).all()
+    return {
+        "success": True,
+        "holidays": {h.date: h.reason for h in rows},
+        "items": [h.to_dict() for h in rows],
+    }
+
+
+@router.post("/holidays")
+def declare_holiday(
+    payload: Dict[str, Any] = Body(...),
+    current_user: Dict[str, Any] = Depends(require_role(["admin"])),
+    db: Session = Depends(get_db)
+):
+    """Admin declares a calendar date (YYYY-MM-DD) as a holiday."""
+    date_str = str(payload.get("date") or "").strip()
+    try:
+        datetime.strptime(date_str, "%Y-%m-%d")
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid date format. Expected YYYY-MM-DD.")
+
+    reason = str(payload.get("reason") or "Holiday").strip()[:255] or "Holiday"
+    performer = str(current_user.get("email") or current_user.get("name") or "admin")
+
+    existing = db.get(Holiday, date_str)
+    if existing:
+        existing.reason = reason
+        existing.declared_by = performer
+    else:
+        db.add(Holiday(date=date_str, reason=reason, declared_by=performer))
+    db.commit()
+    return {"success": True, "date": date_str, "reason": reason}
+
+
+@router.delete("/holidays/{target_date}")
+def remove_holiday(
+    target_date: str,
+    current_user: Dict[str, Any] = Depends(require_role(["admin"])),
+    db: Session = Depends(get_db)
+):
+    """Admin removes a declared holiday."""
+    try:
+        datetime.strptime(target_date, "%Y-%m-%d")
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid date format. Expected YYYY-MM-DD.")
+
+    existing = db.get(Holiday, target_date)
+    if existing:
+        db.delete(existing)
+        db.commit()
+    return {"success": True, "date": target_date}
 
 
 @router.get("/date/{target_date}")

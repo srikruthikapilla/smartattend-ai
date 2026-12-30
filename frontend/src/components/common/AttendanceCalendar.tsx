@@ -17,6 +17,10 @@ interface AttendanceCalendarProps {
   onSelectDate: (date: string | null) => void;
   studentDayStatus?: Record<string, StudentDayStatus>;
   staffDayCounts?: Record<string, StaffDayCount>;
+  holidays?: Record<string, string>;
+  canManageHolidays?: boolean;
+  onDeclareHoliday?: (dateKey: string, reason: string) => Promise<void> | void;
+  onRemoveHoliday?: (dateKey: string) => Promise<void> | void;
   onMonthChange?: (yearMonth: string) => void;
   className?: string;
 }
@@ -52,9 +56,14 @@ export const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
   onSelectDate,
   studentDayStatus = {},
   staffDayCounts = {},
+  holidays = {},
+  canManageHolidays = false,
+  onDeclareHoliday,
+  onRemoveHoliday,
   onMonthChange,
   className = '',
 }) => {
+  const [holidayBusy, setHolidayBusy] = useState(false);
   const todayKey = useMemo(() => toDateKey(new Date()), []);
 
   const [viewYear, setViewYear] = useState<number>(() => new Date().getFullYear());
@@ -253,6 +262,31 @@ export const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
             const { dateKey, day } = cell;
             const isSelected = selectedDate === dateKey;
             const isToday = todayKey === dateKey;
+            const holidayReason = holidays[dateKey];
+
+            if (holidayReason) {
+              return (
+                <button
+                  key={dateKey}
+                  type="button"
+                  onClick={() => onSelectDate(isSelected ? null : dateKey)}
+                  title={`${formatReadableDate(dateKey)} — Holiday: ${holidayReason}`}
+                  className={`min-h-[48px] sm:min-h-[58px] rounded-xl border p-1 sm:p-1.5 flex flex-col items-center justify-between transition-all active:scale-95 bg-amber-500/10 border-amber-500/35 text-amber-800 dark:text-amber-300 ${
+                    isSelected
+                      ? 'ring-2 ring-amber-500 ring-offset-1 ring-offset-white dark:ring-offset-surface-card-dark font-bold'
+                      : 'hover:border-amber-500/60'
+                  }`}
+                >
+                  <span className={`text-xs sm:text-[13px] font-semibold leading-none ${isToday ? 'underline decoration-amber-500 decoration-2 underline-offset-2' : ''}`}>
+                    {day}
+                  </span>
+                  <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-tight leading-none px-1 py-0.5 rounded bg-amber-500 text-white">
+                    <span className="sm:hidden">H</span>
+                    <span className="hidden sm:inline">Holiday</span>
+                  </span>
+                </button>
+              );
+            }
 
             if (mode === 'student') {
               const status = studentDayStatus[dateKey];
@@ -337,18 +371,65 @@ export const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
           })}
         </div>
 
+        {/* Admin Holiday Toggle for Selected Date */}
+        {canManageHolidays && selectedDate && (onDeclareHoliday || onRemoveHoliday) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/25 bg-amber-500/5 px-3.5 py-2.5">
+            <div className="text-xs text-slate-700 dark:text-slate-200 min-w-0">
+              {holidays[selectedDate] ? (
+                <span>
+                  <strong className="text-amber-600 dark:text-amber-400">Holiday:</strong> {holidays[selectedDate]} ({formatReadableDate(selectedDate)})
+                </span>
+              ) : (
+                <span>
+                  Manage <strong>{formatReadableDate(selectedDate)}</strong>
+                </span>
+              )}
+            </div>
+            {holidays[selectedDate] ? (
+              <button
+                type="button"
+                disabled={holidayBusy}
+                onClick={async () => {
+                  if (!onRemoveHoliday) return;
+                  setHolidayBusy(true);
+                  try { await onRemoveHoliday(selectedDate); } finally { setHolidayBusy(false); }
+                }}
+                className="min-h-[36px] px-3 rounded-lg text-xs font-semibold border border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition disabled:opacity-50"
+              >
+                {holidayBusy ? 'Removing…' : 'Remove Holiday'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={holidayBusy}
+                onClick={async () => {
+                  if (!onDeclareHoliday) return;
+                  const reason = window.prompt(`Declare ${formatReadableDate(selectedDate)} as a holiday.\n\nReason (optional):`, 'Holiday');
+                  if (reason === null) return;
+                  setHolidayBusy(true);
+                  try { await onDeclareHoliday(selectedDate, reason.trim() || 'Holiday'); } finally { setHolidayBusy(false); }
+                }}
+                className="min-h-[36px] px-3 rounded-lg text-xs font-semibold bg-amber-500 text-white hover:bg-amber-600 transition disabled:opacity-50"
+              >
+                {holidayBusy ? 'Saving…' : 'Declare Holiday'}
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Legend */}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-2 border-t border-slate-100 dark:border-white/[0.06] text-[11px] text-slate-500 dark:text-slate-400">
           {mode === 'student' ? (
             <>
               <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-emerald-500" />Present</span>
-              <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-amber-500" />Late</span>
+              <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-amber-500" />Holiday / Late</span>
               <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-rose-500" />Absent</span>
               <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-slate-200 dark:bg-slate-700" />No session</span>
             </>
           ) : (
             <>
               <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-accent" />Count of people present</span>
+              <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-amber-500" />Holiday</span>
               <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-slate-200 dark:bg-slate-700" />No records</span>
               <span className="ml-auto text-[10px] font-mono text-slate-400">Tap date to filter</span>
             </>

@@ -34,6 +34,7 @@ export const FacultyDashboard: React.FC = () => {
     setSelectedDate,
     setActiveMonth,
     dayCounts,
+    holidays,
     dateRecords,
   } = useStaffCalendar(attendanceRecords);
 
@@ -154,6 +155,7 @@ export const FacultyDashboard: React.FC = () => {
         selectedDate={selectedDate}
         onSelectDate={setSelectedDate}
         staffDayCounts={dayCounts}
+        holidays={holidays}
         onMonthChange={setActiveMonth}
       />
 

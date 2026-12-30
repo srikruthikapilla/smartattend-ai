@@ -473,9 +473,10 @@ export function StudentLogin() {
       <ForgotPasswordModal
         isOpen={isForgotOpen}
         onClose={() => setIsForgotOpen(false)}
-        initialEmail={email}
-        onSuccess={(updatedEmail) => {
-          setEmail(updatedEmail);
+        mode="student"
+        initialHallTicket={ticket}
+        onSuccess={(updatedTicket) => {
+          setTicket(updatedTicket);
           setError('');
         }}
       />

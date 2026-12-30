@@ -217,6 +217,33 @@ export const LiveAttendanceRoster: React.FC<LiveAttendanceRosterProps> = ({
     setTimeout(() => setIsRefreshing(false), 500);
   };
 
+  // Export ONLY Present students to Excel (.xlsx)
+  const handleExportPresentOnly = () => {
+    const presentRows = filteredRoster.filter(r => r.status === 'present');
+    if (presentRows.length === 0) {
+      alert('No present students found to export for this class/date.');
+      return;
+    }
+    const exportRows = presentRows.map(({ student, record }, idx) => ({
+      'S.No': idx + 1,
+      'Hall Ticket / Roll No': student.hallTicketNo || 'N/A',
+      'Student Name': student.name,
+      'Branch': student.branch || '',
+      'Year': student.year || '',
+      'Attendance Status': 'PRESENT',
+      'Verification Method': record?.verificationMethod || 'MANUAL',
+      'Time': record ? new Date(record.markedAt).toLocaleTimeString() : 'N/A',
+      'Date': record ? new Date(record.markedAt).toLocaleDateString() : (selectedDate || new Date().toISOString().slice(0, 10))
+    }));
+
+    const ws = XLSX.utils.json_to_sheet(exportRows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Present Students');
+    const rosterName = (classClubs?.group?.name || selectedBranch).replace(/[^a-zA-Z0-9_-]/g, '_');
+    const datePart = selectedDate || new Date().toISOString().slice(0, 10);
+    XLSX.writeFile(wb, `Present_Students_${rosterName}_${datePart}.xlsx`);
+  };
+
   // Export to Excel (.xlsx)
   const handleExportExcel = () => {
     const exportRows = filteredRoster.map(({ student, record, status }, idx) => ({
@@ -294,12 +321,21 @@ export const LiveAttendanceRoster: React.FC<LiveAttendanceRosterProps> = ({
           <div className="flex flex-wrap items-center gap-2">
 
             <button
+              onClick={handleExportPresentOnly}
+              className="px-3.5 py-2 rounded-xl bg-accent hover:bg-accent-dark text-white transition-all text-xs font-bold font-heading flex items-center gap-1.5 shadow-xs"
+              title="Export ONLY students marked present to Excel (.xlsx)"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Export Present Only</span>
+            </button>
+
+            <button
               onClick={handleExportExcel}
               className="px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-slate-100 transition-all text-xs font-bold font-heading flex items-center gap-1.5 shadow-xs"
               title="Export complete roster as Excel spreadsheet (.xlsx)"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Export .XLSX</span>
+              <span>Export All .XLSX</span>
             </button>
 
             <button

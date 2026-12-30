@@ -284,6 +284,23 @@ class AttendanceRecord(Base):
         }
 
 
+class Holiday(Base):
+    __tablename__ = "holidays"
+
+    date = Column(String(10), primary_key=True)  # YYYY-MM-DD
+    reason = Column(String(255), nullable=False, default="Holiday")
+    declared_by = Column(String(255), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+    def to_dict(self):
+        return {
+            "date": self.date,
+            "reason": self.reason,
+            "declared_by": self.declared_by,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+        }
+
+
 class GeofenceConfig(Base):
     __tablename__ = "geofence_config"
     __table_args__ = (
