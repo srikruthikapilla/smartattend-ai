@@ -104,7 +104,7 @@ export const FacultyDashboard: React.FC = () => {
 
         {/* Header Action Buttons */}
         <div className="grid grid-cols-1 gap-2.5 max-sm:[&>button]:min-h-11 sm:flex sm:flex-wrap sm:items-center">
-          <button className="btn-outline" onClick={() => setIsGroupsOpen(true)}>Manage classes</button>
+          <button className="btn-outline" onClick={() => setIsGroupsOpen(true)}>Classes &amp; Clubs</button>
           <button
             onClick={() => {
               setSelectedStudentLookup('');

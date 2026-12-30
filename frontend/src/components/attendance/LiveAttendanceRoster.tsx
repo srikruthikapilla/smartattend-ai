@@ -350,11 +350,24 @@ export const LiveAttendanceRoster: React.FC<LiveAttendanceRosterProps> = ({
         </div>
 
         {classClubs && <label className="block text-sm font-semibold text-slate-700 dark:text-slate-200">
-          Select class
+          Select Class or Club
           <select className="block mt-2 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 p-3 min-h-[44px]"
             value={classClubs.selectedId} onChange={e => { classClubs.setSelectedId(e.target.value); setSearch(''); setStatusFilter('ALL'); }}>
-            <option value="">Choose a class</option>
-            {classClubs.groups.map(g => <option key={g.id} value={g.id}>{g.name}{g.branch ? ` · ${g.branch}` : ''}{g.year ? ` · Year ${g.year}` : ''}</option>)}
+            <option value="">Choose a class or club</option>
+            {classClubs.groups.some(g => g.kind === 'class') && (
+              <optgroup label="Classes">
+                {classClubs.groups.filter(g => g.kind === 'class').map(g => (
+                  <option key={g.id} value={g.id}>{g.branch || g.name}{g.year ? ` · Year ${g.year}` : ''} ({g.students.length})</option>
+                ))}
+              </optgroup>
+            )}
+            {classClubs.groups.some(g => g.kind === 'club') && (
+              <optgroup label="Clubs">
+                {classClubs.groups.filter(g => g.kind === 'club').map(g => (
+                  <option key={g.id} value={g.id}>{g.name} ({g.students.length})</option>
+                ))}
+              </optgroup>
+            )}
           </select>
           {classClubs.error && <span role="alert" className="text-rose-600">{classClubs.error}</span>}
         </label>}

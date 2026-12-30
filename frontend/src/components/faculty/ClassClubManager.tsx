@@ -90,21 +90,85 @@ export function ClassClubManager({ isOpen, onClose, state }: {
       (!query || s.name.toLowerCase().includes(query) || s.hall_ticket_no.toLowerCase().includes(query)));
   }, [directory, group, search]);
 
+  const availableBranches = useMemo(() => {
+    const set = new Set<string>(['CSE', 'AI', 'DS']);
+    directory.forEach(s => {
+      const b = (s.branch || '').trim().toUpperCase();
+      if (b) set.add(b);
+    });
+    return Array.from(set).sort();
+  }, [directory]);
+
+  const availableYears = useMemo(() => {
+    const set = new Set<string>(['1', '2', '3', '4']);
+    directory.forEach(s => {
+      const y = String(s.year || '').trim();
+      if (y) set.add(y);
+    });
+    return Array.from(set).sort((a, b) => Number(a) - Number(b));
+  }, [directory]);
+
+  const matchingClassStudents = useMemo(() => {
+    if (kind !== 'class' || !branch || !year) return [];
+    const targetB = branch.trim().toUpperCase();
+    const targetY = String(year).trim();
+    return directory.filter(
+      s =>
+        (s.branch || '').trim().toUpperCase() === targetB &&
+        String(s.year || '').trim() === targetY
+    );
+  }, [directory, kind, branch, year]);
+
+  const classGroups = useMemo(() => groups.filter(g => g.kind === 'class'), [groups]);
+  const clubGroups = useMemo(() => groups.filter(g => g.kind === 'club'), [groups]);
+
   const create = async (event: React.FormEvent) => {
     event.preventDefault();
     setBusy(true);
+    setMessage('');
     try {
-      const details = { name, kind: 'class', branch, year: Number(year) };
-      const created: ClassClub = await request(editing && group ? '/' + group.id : '', {
-        method: editing ? 'PUT' : 'POST', body: JSON.stringify(details),
+      const finalBranch = (branch || availableBranches[0] || 'CSE').trim().toUpperCase();
+      const finalYear = Number(year || availableYears[0] || 3);
+      const computedName =
+        kind === 'class'
+          ? `${finalBranch} · Year ${finalYear}`
+          : name.trim();
+      if (!computedName) {
+        setMessage(kind === 'club' ? 'Enter a club name.' : 'Select branch and year.');
+        return;
+      }
+
+      const details = {
+        name: computedName,
+        kind,
+        branch: finalBranch,
+        year: finalYear,
+      };
+      let created: ClassClub = await request(editing && group ? '/' + group.id : '', {
+        method: editing ? 'PUT' : 'POST',
+        body: JSON.stringify(details),
       });
+
+      // Automatically link matching students from the students table when creating a Class
+      if (!editing && kind === 'class' && matchingClassStudents.length > 0) {
+        created = await request('/' + created.id + '/members', {
+          method: 'POST',
+          body: JSON.stringify({ student_ids: matchingClassStudents.map(s => s.id) }),
+        });
+      }
+
       update(created);
       setSelectedId(created.id);
       setName('');
-      setBranch(''); setSection(''); setSemester(''); setYear('');
+      setBranch('');
+      setYear('');
       setEditing(false);
       setCreating(false);
-      setMessage('Created.');
+      setMessage(
+        !editing && kind === 'class'
+          ? `Class "${created.name}" created with ${created.students.length} matching student(s).`
+          : `${kind === 'club' ? 'Club' : 'Class'} "${created.name}" saved.`
+      );
     } catch (e) { setMessage((e as Error).message); }
     finally { setBusy(false); }
   };
@@ -149,20 +213,124 @@ export function ClassClubManager({ isOpen, onClose, state }: {
     XLSX.utils.book_append_sheet(book, sheet, 'Students');
     XLSX.writeFile(book, group.name.replace(/[^a-zA-Z0-9_-]/g, '_') + '_roster.xlsx');
   };
-  const control = 'w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 text-sm';
-  return <Modal isOpen={isOpen} onClose={onClose} title="Classes" maxWidth="2xl">
+  const control = 'w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 text-sm min-h-[44px]';
+  return <Modal isOpen={isOpen} onClose={onClose} title="Classes & Clubs" maxWidth="2xl">
     <div className="space-y-4">
-      <button className="btn-primary" onClick={toggleCreate}>{creating ? 'Cancel' : 'Create class'}</button>
-      {creating && <form className="space-y-3" onSubmit={create}>
-        <input className={control} required maxLength={150} placeholder="Class name" value={name} onChange={e => setName(e.target.value)} />
-        <input className={control} required maxLength={50} placeholder="Branch" value={branch} onChange={e => setBranch(e.target.value)} />
-        <input className={control} required type="number" min={1} max={10} placeholder="Year" value={year} onChange={e => setYear(e.target.value)} />
-        <button disabled={busy} className="btn-primary">Save</button>
-      </form>}
-      <label className="block text-sm font-semibold">Select class
-        <select className={control} value={selectedId} onFocus={() => void state.refresh()} onChange={e => { setSelectedId(e.target.value); setMessage(''); setCreating(false); setEditing(false); }}>
-          <option value="">Choose a class</option>
-          {groups.map(g => <option key={g.id} value={g.id}>{g.name} · {g.branch || 'Branch unset'} · Year {g.year || '—'}</option>)}
+      <div className="flex flex-wrap gap-2">
+        <button className="btn-primary min-h-[42px]" onClick={toggleCreate}>
+          {creating ? 'Cancel' : 'Create Class or Club'}
+        </button>
+      </div>
+      {creating && (
+        <form className="space-y-3 rounded-xl border border-slate-200 dark:border-slate-700 p-4 bg-slate-50/50 dark:bg-surface-dim/40" onSubmit={create}>
+          <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-200/70 dark:bg-slate-800 rounded-xl text-xs font-bold">
+            <button
+              type="button"
+              disabled={editing}
+              onClick={() => { setKind('class'); setName(''); }}
+              className={`min-h-[38px] rounded-lg transition ${kind === 'class' ? 'bg-accent text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'}`}
+            >
+              Class (Branch + Year)
+            </button>
+            <button
+              type="button"
+              disabled={editing}
+              onClick={() => setKind('club')}
+              className={`min-h-[38px] rounded-lg transition ${kind === 'club' ? 'bg-accent text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'}`}
+            >
+              Club (Custom Roster)
+            </button>
+          </div>
+
+          {kind === 'class' ? (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                  Branch
+                  <select className={control + ' mt-1'} required value={branch} onChange={e => setBranch(e.target.value)}>
+                    <option value="">Select branch</option>
+                    {availableBranches.map(b => (
+                      <option key={b} value={b}>{b}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                  Year
+                  <select className={control + ' mt-1'} required value={year} onChange={e => setYear(e.target.value)}>
+                    <option value="">Select year</option>
+                    {availableYears.map(y => (
+                      <option key={y} value={y}>Year {y}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              {branch && year && (
+                <p className="text-xs text-accent-dark dark:text-accent-light rounded-lg bg-accent-muted px-3 py-2">
+                  Class label: <strong>{branch} · Year {year}</strong> — matches <strong>{matchingClassStudents.length}</strong> student(s) in the database (auto-added on create).
+                </p>
+              )}
+            </>
+          ) : (
+            <>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                Club Name
+                <input
+                  className={control + ' mt-1'}
+                  required
+                  maxLength={150}
+                  placeholder="e.g. Coding Club, Robotics Club"
+                  value={name}
+                  onChange={e => setName(e.target.value)}
+                />
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                  Reference Branch
+                  <select className={control + ' mt-1'} required value={branch} onChange={e => setBranch(e.target.value)}>
+                    <option value="">Select branch</option>
+                    {availableBranches.map(b => (
+                      <option key={b} value={b}>{b}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                  Reference Year
+                  <select className={control + ' mt-1'} required value={year} onChange={e => setYear(e.target.value)}>
+                    <option value="">Select year</option>
+                    {availableYears.map(y => (
+                      <option key={y} value={y}>Year {y}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                After saving the club, select or upload students from the student directory below.
+              </p>
+            </>
+          )}
+
+          <button disabled={busy} className="btn-primary min-h-[42px]">
+            {busy ? 'Saving…' : editing ? 'Update' : kind === 'class' ? 'Create Class' : 'Create Club'}
+          </button>
+        </form>
+      )}
+      <label className="block text-sm font-semibold">Select Class or Club
+        <select className={control + ' mt-1'} value={selectedId} onFocus={() => void state.refresh()} onChange={e => { setSelectedId(e.target.value); setMessage(''); setCreating(false); setEditing(false); }}>
+          <option value="">Choose a class or club</option>
+          {classGroups.length > 0 && (
+            <optgroup label="Classes">
+              {classGroups.map(g => (
+                <option key={g.id} value={g.id}>{g.branch || 'Branch unset'} · Year {g.year || '—'} ({g.students.length} students)</option>
+              ))}
+            </optgroup>
+          )}
+          {clubGroups.length > 0 && (
+            <optgroup label="Clubs">
+              {clubGroups.map(g => (
+                <option key={g.id} value={g.id}>{g.name} ({g.students.length} members)</option>
+              ))}
+            </optgroup>
+          )}
         </select>
       </label>
       {group && <>

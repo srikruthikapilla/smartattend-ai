@@ -61,7 +61,16 @@ def group_data(db, group, user):
 def student_directory(user=Depends(get_current_user), db: Session = Depends(get_db)):
     staff_id(user)
     students = db.query(Student).filter(Student.status == "approved").order_by(Student.name).all()
-    return [{"id": str(s.id), "name": s.name, "hall_ticket_no": s.hall_ticket_no} for s in students]
+    return [
+        {
+            "id": str(s.id),
+            "name": s.name,
+            "hall_ticket_no": s.hall_ticket_no,
+            "branch": s.branch,
+            "year": s.year,
+        }
+        for s in students
+    ]
 
 
 @router.get("")

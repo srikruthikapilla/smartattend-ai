@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 
-export type RosterStudent = { id: string; name: string; hall_ticket_no: string };
+export type RosterStudent = { id: string; name: string; hall_ticket_no: string; branch?: string | null; year?: string | number | null };
 export type ClassClub = {
   id: string; name: string; kind: 'class' | 'club'; students: RosterStudent[];
   branch: string | null; year: number | null; section?: string | null; semester?: number | null; can_edit: boolean;
